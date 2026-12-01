@@ -75,6 +75,7 @@ fn fixture(configured: bool) -> Fixture {
         &FIXTURE,
     )
     .unwrap();
+    projects.registry_session = Some(slot.clone());
     let app = protect(
         page_routes(
             true,
@@ -426,7 +427,7 @@ fn overview_and_project_monitoring_are_guarded_scoped_and_honest_about_gaps() {
 }
 
 #[test]
-fn retention_settings_require_owner_csrf_and_persist_project_specific_limits() {
+fn retention_settings_require_administrator_csrf_and_persist_project_specific_limits() {
     let f = fixture(true);
     let settings = format!("/projects/{}/settings", f.project);
     let (_, html) = read(&f, &settings, true);
@@ -485,6 +486,21 @@ fn retention_settings_require_owner_csrf_and_persist_project_specific_limits() {
         )
         .unwrap();
     assert_eq!(save("2", true, true, &f.project), StatusCode::FORBIDDEN);
+    f.slot.logout(Some(&FIXTURE));
+    f.slot
+        .activate(
+            Session::new(IdentityId::from_bytes([4; 16]), FIXTURE, MAX_LIFETIME)
+                .unwrap()
+                .with_csrf(CSRF)
+                .saml_administrator(),
+            &FIXTURE,
+        )
+        .unwrap();
+    assert_eq!(save("2", true, false, &f.project), StatusCode::UNAUTHORIZED);
+    assert_eq!(save("2", true, true, &f.project), StatusCode::NO_CONTENT);
+    assert!(read(&f, &settings, true).1.contains("value=\"2\""));
+    f.slot.revoke_saml();
+    assert_eq!(save("3", true, true, &f.project), StatusCode::UNAUTHORIZED);
 }
 
 #[test]

@@ -48,6 +48,22 @@ pub(super) struct Projects {
 }
 
 impl Projects {
+    // Identity must come from the guarded browser session, never request input.
+    pub(super) fn is_administrator(&self, identity: IdentityId) -> bool {
+        self.owner == Some(identity)
+            || self
+                .registry_session
+                .as_ref()
+                .is_some_and(|session| session.saml_administrator(identity))
+    }
+
+    pub(super) fn authenticate_administrator(&self, headers: &HeaderMap) -> bool {
+        self.registry_session
+            .as_ref()
+            .and_then(|session| crate::browser_session::authenticate(headers, session))
+            .is_some_and(|identity| self.is_administrator(identity))
+    }
+
     pub(super) fn stop_previous_build_for_registry(&self) -> io::Result<()> {
         if let Some(engine) = &self.execution {
             engine

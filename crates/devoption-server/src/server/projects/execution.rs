@@ -263,6 +263,9 @@ async fn action(
     {
         return failure(StatusCode::BAD_REQUEST);
     }
+    if projects.registry.is_some() && !projects.authenticate_administrator(&headers) {
+        return failure(StatusCode::UNAUTHORIZED);
+    }
     let (Some(engine), Some(history), Some(root)) = (
         projects.execution.clone(),
         projects.history.clone(),
@@ -286,13 +289,7 @@ async fn action(
     let cleanup_projects = projects.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<ActionOutcome, StatusCode> {
         let _catalog_guard = catalog_guard;
-        if registry_guard.is_some()
-            && projects
-                .registry_session
-                .as_ref()
-                .and_then(|session| crate::browser_session::authenticate(&headers, session))
-                != projects.owner
-        {
+        if registry_guard.is_some() && !projects.authenticate_administrator(&headers) {
             return Err(StatusCode::UNAUTHORIZED);
         }
         let writer = projects
@@ -363,12 +360,7 @@ async fn action(
                         .as_ref()
                         .ok_or(StatusCode::CONFLICT)?,
                 )?;
-                if projects
-                    .registry_session
-                    .as_ref()
-                    .and_then(|session| crate::browser_session::authenticate(&headers, session))
-                    != projects.owner
-                {
+                if !projects.authenticate_administrator(&headers) {
                     return Err(StatusCode::UNAUTHORIZED);
                 }
             }
