@@ -5,6 +5,13 @@ Entries describe implemented changes, not the roadmap.
 
 ## [Unreleased]
 
+### Fixed
+
+- Apply the existing SAML administrator role consistently to registry-backed
+  build preparation/approval and project retention, sharing project administrator
+  checks with registry publication and staging controls
+  ([#472](https://github.com/devoption/devoption/issues/472)).
+
 ### Added
 
 - Configure SAML SSO with pinned provider metadata, browser-bound signed-response

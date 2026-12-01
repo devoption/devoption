@@ -1,11 +1,16 @@
-# Owner-only registry controller controls
+# Administrator registry controller controls
 
 The opt-in controller adapter connects existing staged Cargo candidates to the
 [local publication/access policy](package-publication-policy.md) under
-[#385](https://github.com/devoption/devoption/issues/385). It implements owner
+[#385](https://github.com/devoption/devoption/issues/385). It implements administrator
 review/approval of retained-build staging and publication, status, project-scoped
 index/archive acquisition and explicit interrupted-decision recovery over
 authenticated HTTP.
+
+The configured local owner and live [SAML administrators](saml.md) can use these
+controls, including registry-backed build preparation/approval and retention. Local
+members remain forbidden. Session, Origin/CSRF, source freshness and explicit
+project grants still apply; administrator access does not bypass them.
 
 This is a control/acquisition API with JSON reviews and newline-delimited package
 index entries. There is no new web page, candidate upload, automatic staging,
@@ -19,8 +24,8 @@ continues to identify the namespace rather than a publicly reachable service.
 ## Explicit startup and private storage
 
 Without `--package-registry-dir`, no registry root is read or opened and the
-controls return unavailable to an authenticated owner. Existing stateless hosting,
-project/build/deployment options and storage formats are preserved. The installer
+controls return unavailable to an authenticated administrator. Existing stateless
+hosting, project/build/deployment options and storage formats are preserved. The installer
 does not create or enable a registry root. Startup requires Unix and an existing
 configured owner; it never creates an account or credentials.
 
@@ -81,16 +86,17 @@ or unavailable native records fail closed. Stop the controller before operator
 configuration/storage changes and restart with verified inputs; no hot reload or
 implicit rebinding is supported. Normal startup refuses partial/corrupt policy
 state. A complete valid pending decision can start in recovery-only mode, with
-index/archive/status unavailable until a fresh owner recovery approval completes.
+index/archive/status unavailable until a fresh administrator recovery approval
+completes.
 
 ## Authentication and admission
 
-All endpoints live inside the existing [owner session and origin
+All endpoints live inside the existing [browser session and origin
 boundary](using-devoption.md). Reads require the live host-only browser cookie;
 mutations require matching Host/Origin, that cookie and its current CSRF header.
-Only the configured owner identity supplied by the server session can use these
-controls. A signed-in member, forged owner/role header, supplied actor ID or guessed
-review nonce grants no access. There are no registry bearer credentials, anonymous
+Only the configured owner or a live SAML administrator identity supplied by the
+server session can use these controls. A signed-in member, forged owner/role
+header, supplied actor ID or guessed review nonce grants no access. There are no registry bearer credentials, anonymous
 reads, CORS permissions or credentials injected into a source/build environment.
 
 One controller operation runs at a time; contention returns 409 rather than
@@ -114,7 +120,7 @@ against an administrator replacing or rolling back all private state.
 
 ## Successful-build candidate staging
 
-Both endpoints require the configured owner, live session/CSRF, private registry
+Both endpoints require an administrator, live session/CSRF, private registry
 root, registered repository root, history and enabled execution configuration.
 Publication controls remain usable without execution; staging returns 503 when
 its additional capabilities are absent or the policy is recovery-only.
@@ -179,9 +185,9 @@ from the configured private root. Names/path prefixes, underscore/hyphen aliases
 uppercase paths, extra components and mismatched registry identities cannot be
 substituted. Unknown, noncanonical or wholly unauthorized entries return 404.
 
-The same configured-owner cookie, Host/Origin guards, registry/catalog admission,
-fresh catalog writer lease and root validation used by per-version reads apply.
-Members remain forbidden, and there is no anonymous or bearer fallback. This route
+The same administrator session cookie, Host/Origin guards, registry/catalog
+admission, fresh catalog writer lease and root validation used by per-version
+reads apply. Members remain forbidden, and there is no anonymous or bearer fallback. This route
 requires neither execution configuration nor a CSRF header for a guarded read;
 recovery-only/unavailable policy or invalid storage returns 503. A complete entry
 is assembled before sending a response; no prefix is sent on refusal. It uses the
@@ -204,11 +210,12 @@ remain separate work.
 `P` is a saved lowercase 32-hex project ID. `N`/`V` are exact supported Cargo
 coordinates; the registry ID/index come solely from startup configuration. Use
 the source project for status and all normal mutations. For acquisition, use the
-actual consuming project: even an owner session cannot bypass its explicit grant.
+actual consuming project: even an administrator session cannot bypass its explicit
+grant.
 
 | Method/path | Input/result |
 | --- | --- |
-| `GET /projects/P/registry/N/V/status` | Owner metadata: exact coordinates, source revision/digests, archive checksum/size, readers, yank flag and event budget. |
+| `GET /projects/P/registry/N/V/status` | Administrator metadata: exact coordinates, source revision/digests, archive checksum/size, readers, yank flag and event budget. |
 | `POST /projects/P/registry/N/V/prepare` | JSON action below; returns bounded review metadata and a fresh review nonce, without publication/access changes. |
 | `POST /projects/P/registry/N/V/approve` | Exactly the returned nonce as the plain body; consumes the matching prepared review once. |
 | `GET /projects/P/registry/N/V/index` | One authorized JSON index line with current yank flag; not an aggregated Cargo index service. |
@@ -285,6 +292,11 @@ restart. Reopen lock contention, corrupt records and registry mismatches remain
 unavailable even if storage later becomes recoverable, until fresh inspection on
 restart. A real loopback HTTP fixture returns the exact approved archive to an
 owner and refuses anonymity.
+SAML-session router tests cover publication/index access and registry-backed
+build preparation/approval admission, with member and missing-CSRF refusal.
+Build admission stops at the absent runner configuration (503); these tests do
+not execute a build. Separate retention tests verify persisted SAML administrator
+changes, member refusal and session revocation.
 CLI process tests additionally exercise actual startup, owner sign-in, default
 disablement, opted-in controls and unsafe configuration refusal before listening.
 All use synthetic identities/source and disposable private directories. Native

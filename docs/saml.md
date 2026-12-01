@@ -7,7 +7,8 @@ hostnames and group assignments belong in the installation's private configurati
 not this repository. Existing TLS/client-certificate access gates still apply.
 
 Every admitted SSO identity has **Administrator** access, including account,
-authentication and registry administration. Admission is a trust decision. Local
+authentication and registry administration, registry-backed build preparation and
+approval, and project build-retention settings. Admission is a trust decision. Local
 members retain their existing access; this is not project-specific RBAC. SSO
 identities are distinct from the owner and local members, even when email addresses
 match. Each identity has an independent profile and rotating browser session.

@@ -1152,3 +1152,72 @@ fn prepared_public_app_skips_registry_materialization_without_an_error_fallback(
             .is_err()
     );
 }
+
+#[test]
+fn saml_administrator_registry_build_admission_rechecks_live_session_and_csrf() {
+    let f = Fixture::new();
+    let identity = IdentityId::from_bytes([4; 16]);
+    f.slot.logout(Some(&TOKEN));
+    f.slot
+        .activate(
+            Session::new(identity, TOKEN, MAX_LIFETIME)
+                .unwrap()
+                .with_csrf(CSRF)
+                .saml_administrator(),
+            &TOKEN,
+        )
+        .unwrap();
+    let repository = f.package.source().repository();
+    for (suffix, body) in [("prepare", "".to_owned()), ("approve", "ab".repeat(16))] {
+        let path = format!(
+            "/projects/{}/builds/{}/{suffix}",
+            hex(&f.source.to_bytes()),
+            hex(&repository),
+        );
+        let request = f.request("POST", &path, &body, false);
+        assert!(f.projects.authenticate_administrator(request.headers()));
+        // No installed Linux runner in this fixture: reach configuration refusal
+        // after administrator admission, without running a repository workload.
+        assert_eq!(f.send_request(request).0, StatusCode::SERVICE_UNAVAILABLE);
+        let mut request = f.request("POST", &path, &body, false);
+        request
+            .headers_mut()
+            .remove(crate::browser_session::CSRF_HEADER);
+        assert!(!f.projects.authenticate_administrator(request.headers()));
+        assert_eq!(f.send_request(request).0, StatusCode::UNAUTHORIZED);
+        let request = f.request("POST", &path, &body, true);
+        assert!(!f.projects.authenticate_administrator(request.headers()));
+        assert_eq!(f.send_request(request).0, StatusCode::UNAUTHORIZED);
+    }
+    // The same helper is called again under the catalog gate and after registry
+    // dependency revalidation. Revocation between checks must deny admission.
+    let request = f.request("POST", "/", "", false);
+    f.slot.revoke_saml();
+    assert!(!f.projects.is_administrator(identity));
+    assert!(!f.projects.authenticate_administrator(request.headers()));
+    let mut unconfigured = f.projects.clone();
+    unconfigured.owner = None;
+    unconfigured.registry_session = None;
+    assert!(!unconfigured.authenticate_administrator(request.headers()));
+}
+
+#[test]
+fn saml_administrator_can_publish_and_read_registry_artifacts() {
+    let f = Fixture::new();
+    f.slot.logout(Some(&TOKEN));
+    f.slot
+        .activate(
+            Session::new(IdentityId::from_bytes([4; 16]), TOKEN, MAX_LIFETIME)
+                .unwrap()
+                .with_csrf(CSRF)
+                .saml_administrator(),
+            &TOKEN,
+        )
+        .unwrap();
+    let token = f.prepare("{\"action\":\"publish\",\"readers\":[]}");
+    assert_eq!(f.approve(&token), StatusCode::OK);
+    assert_eq!(
+        f.send("GET", &f.url(f.source, "index"), "").0,
+        StatusCode::OK
+    );
+}

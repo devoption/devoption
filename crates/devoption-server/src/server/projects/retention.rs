@@ -121,7 +121,7 @@ pub(super) fn routes(projects: Projects) -> Router {
                     .extensions()
                     .get::<IdentityId>()
                     .copied()
-                    .is_none_or(|id| Some(id) != projects.owner)
+                    .is_none_or(|id| !projects.is_administrator(id))
                 {
                     return (StatusCode::FORBIDDEN, [(CACHE_CONTROL, "no-store")]).into_response();
                 }
