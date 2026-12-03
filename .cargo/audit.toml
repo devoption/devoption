@@ -1,0 +1,12 @@
+[advisories]
+# Reviewed 2026-12-03; recheck by 2027-01-03. See docs/dependency-advisories.md.
+ignore = [
+    # chrono 0.4.45: unmaintained, no patched version; transitive saml-rs dependency.
+    "RUSTSEC-2026-0543",
+    # curve25519-dalek 4.1.3: affected backend requires nightly; we pin stable 1.99.0.
+    "RUSTSEC-2026-0620",
+]
+
+[output]
+quiet = false
+deny = ["warnings"]

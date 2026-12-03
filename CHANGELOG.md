@@ -7,6 +7,10 @@ Entries describe implemented changes, not the roadmap.
 
 ### Fixed
 
+- Update affected workspace dependencies, including Wasmtime 49.0.7, and add
+  required RustSec auditing with explicit dated SAML dependency exceptions
+  ([#473](https://github.com/devoption/devoption/issues/473)).
+
 - Validate node-reported hostnames and rebuild bounded cluster review records
   before persistence, preventing malformed peer fields from exhausting the shared
   controller catalog and stop reserve
