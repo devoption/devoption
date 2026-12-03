@@ -40,6 +40,59 @@ def checksum(value):
     return value
 
 
+def hostname(value):
+    # Match the deployment broker's ingress rules without loading privileged code.
+    if (not isinstance(value, str) or len(value) > 253 or '.' not in value
+            or not re.search(r'[a-z]', value.rsplit('.', 1)[-1])
+            or not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', part)
+                       for part in value.split('.'))):
+        raise ValueError('invalid node DNS hostname')
+    return value
+
+
+def review_observation(observed, project):
+    """Rebuild the bounded peer fields that may enter the shared catalog."""
+    installed = observed.get('deployment')
+    current = None
+    if installed is not None:
+        if (not isinstance(installed, dict)
+                or installed.get('intent') not in ('running', 'stopped')
+                or installed.get('observed') not in ('starting', 'healthy', 'failed', 'stopping',
+                                                    'stopped', 'integrity failed', 'recovery failed')):
+            raise ValueError('invalid node deployment')
+        current = {'release': checksum(installed.get('release')),
+                   'intent': installed['intent'], 'observed': installed['observed']}
+    grant = observed.get('record_grant')
+    if grant is not None:
+        if (not isinstance(grant, dict) or grant.keys() != {'sha256', 'read', 'jobs'}
+                or type(grant['read']) is not bool or type(grant['jobs']) is not bool):
+            raise ValueError('invalid node record grant')
+        grant = {'sha256': checksum(grant['sha256']), 'read': grant['read'], 'jobs': grant['jobs']}
+    releases = observed.get('releases')
+    if not isinstance(releases, list) or len(releases) > 32:
+        raise ValueError('invalid node release inventory')
+    candidates = []
+    for value in releases:
+        if (not isinstance(value, dict)
+                or value.keys() != {'release', 'commit', 'artifact_sha256', 'cluster_origin', 'record_grant_sha256'}
+                or not isinstance(value['commit'], str)
+                or not re.fullmatch(r'[0-9a-f]{40}', value['commit'])):
+            raise ValueError('invalid node release')
+        origin = value['cluster_origin']
+        if (not isinstance(origin, dict) or origin.keys() != {'project', 'release', 'receipt_sha256'}
+                or origin['project'] != project):
+            raise ValueError('invalid node release origin')
+        candidates.append({
+            'release': checksum(value['release']), 'commit': value['commit'],
+            'artifact_sha256': checksum(value['artifact_sha256']),
+            'cluster_origin': {'project': project, 'release': checksum(origin['release']),
+                               'receipt_sha256': checksum(origin['receipt_sha256'])},
+            'record_grant_sha256': (checksum(value['record_grant_sha256'])
+                                    if value['record_grant_sha256'] is not None else None),
+        })
+    return current, grant, candidates
+
+
 def new_id():
     return secrets.token_hex(16)
 
@@ -273,12 +326,12 @@ class Controller:
                 i['cluster'] == cluster and i['name'].casefold() == name.casefold() for i in instances.values()):
             raise ValueError('duplicate instance identity or name, or instance capacity reached')
         found = self.transport.request(node, 'status', instance)
-        hostname = found.get('hostname')
-        if found.get('source') != project or not isinstance(hostname, str) or not hostname:
-            raise ValueError('node slot does not match the source project or has no hostname')
-        if any(i['hostname'] == hostname for i in instances.values()):
+        if found.get('source') != project:
+            raise ValueError('node slot does not match the source project')
+        host = hostname(found.get('hostname'))
+        if any(i['hostname'] == host for i in instances.values()):
             raise ValueError('hostname is already bound to another instance')
-        entry = {'cluster': cluster, 'node': node_id, 'source': project, 'hostname': hostname, 'name': name}
+        entry = {'cluster': cluster, 'node': node_id, 'source': project, 'hostname': host, 'name': name}
         instances[instance] = entry
         self.save(STOP_CATALOG_RESERVE + CATALOG_TRANSITION_MARGIN)
         return {'instance': instance, **entry}
@@ -326,16 +379,16 @@ class Controller:
     def review(self, instance, action, release=None, health=None):
         entry, node = self.placement(instance)
         observed = self.observe(instance)
+        current, grant, candidates = review_observation(observed, entry['source'])
         operation = new_id()
         args = {'action': action, 'operation': operation, 'generation': checksum(observed['generation']),
                 'fingerprint': checksum(observed['fingerprint']), 'expires': int(time.time()) + REVIEW_SECONDS,
                 'hostname': entry['hostname']}
         candidate = None
         if action == 'start':
-            candidate = next((v for v in observed['releases'] if v['release'] == checksum(release)), None)
+            candidate = next((v for v in candidates if v['release'] == checksum(release)), None)
             if not candidate or not isinstance(health, str) or not re.fullmatch(r'[\x20-\x7e]{1,128}', health):
                 raise ValueError('requires a staged release and printable ASCII health body')
-            grant = observed['record_grant']
             if candidate['record_grant_sha256'] != (grant['sha256'] if grant else None):
                 raise ValueError('record grant changed; stage the release again')
             args.update(release=release, health=health)
@@ -345,11 +398,9 @@ class Controller:
             prior = records[key]
             if prior['state'] == 'review' and prior['args']['expires'] <= int(time.time()):
                 del records[key]
-        installed = observed['deployment']
-        current = {k: installed[k] for k in ('release', 'intent', 'observed')} if installed else None
         record = {'state': 'review', 'instance': instance, 'node': entry['node'], 'target': node['target'],
                   'source': entry['source'], 'args': args, 'candidate': candidate, 'current': current,
-                  'record_grant': observed['record_grant']}
+                  'record_grant': grant}
         records[operation] = record
         try:
             self.save(CATALOG_TRANSITION_MARGIN + (STOP_CATALOG_RESERVE if action == 'start' else 0))

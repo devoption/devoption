@@ -7,6 +7,11 @@ Entries describe implemented changes, not the roadmap.
 
 ### Fixed
 
+- Validate node-reported hostnames and rebuild bounded cluster review records
+  before persistence, preventing malformed peer fields from exhausting the shared
+  controller catalog and stop reserve
+  ([#469](https://github.com/devoption/devoption/issues/469)).
+
 - Apply the existing SAML administrator role consistently to registry-backed
   build preparation/approval and project retention, sharing project administrator
   checks with registry publication and staging controls

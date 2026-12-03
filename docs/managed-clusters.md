@@ -211,7 +211,10 @@ recovery. A failure for one slot does not stop recovery of a sibling.
   for stop reviews. Check usage with `inventory`. Back up the catalog, then use
   `prune-operations INSTANCE KEEP` to retain the specified number of settled
   entries for an instance and remove older ones. Pending reviews and unknown
-  outcomes are preserved.
+  outcomes are preserved. Before saving node observations, the controller checks
+  DNS hostname bounds and rebuilds review records from validated release, origin,
+  deployment-state and record-grant fields. Malformed or oversized values are
+  refused before they can consume the shared catalog or its stop reserve.
 - The local tests exercise two logical clusters with independent files and
   failure cases. The disposable Linux acceptance path uses real OpenSSH and
   systemd to check two instances, update, rollback, stop and running/stopped
