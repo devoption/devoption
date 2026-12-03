@@ -1,5 +1,6 @@
 """Controller plus independently configured node protocol fixtures."""
 import base64
+import copy
 import json
 import os
 from pathlib import Path
@@ -264,6 +265,109 @@ class ClusterTests(unittest.TestCase):
                 self.assertIn(stop, records)
                 self.assertEqual(c.reconcile(stop)['state'], 'succeeded')
                 self.assertEqual(c.inventory()['capacity']['operations'], 1)
+
+    def test_hostile_node_cannot_persist_hostname_or_review_payloads(self):
+        self.init()
+        instance, other = 'b'*32, 'd'*32
+        with self.catalog.locked() as saved:
+            c = lab.Controller(self.catalog, saved, self.transport)
+            west = c.create_cluster('West')['cluster']
+            east = c.create_cluster('East')['cluster']
+            binding, slots = self.peer(c, west, 1, [instance])
+            other_binding, _ = self.peer(c, east, 2, [other])
+            c.attach_instance(east, other_binding['node'], other, PROJECT, 'Other')
+            baseline = (self.catalog.path / 'catalog.json').read_bytes()
+            memory = copy.deepcopy(saved)
+            for host in ('x' * 1_801_590, 'a' * 254 + '.test', 'a' * 64 + '.test',
+                         '-bad.example.test', 'UPPER.example.test', '127.0.0.1', '', None, []):
+                with self.subTest(host_type=type(host).__name__, length=len(host) if host else 0):
+                    with patch.object(self.transport, 'request', return_value={'source': PROJECT, 'hostname': host}):
+                        with self.assertRaises(ValueError):
+                            c.attach_instance(west, binding['node'], instance, PROJECT, 'Demo')
+                    self.assertEqual(saved, memory)
+                    self.assertEqual((self.catalog.path / 'catalog.json').read_bytes(), baseline)
+            c.attach_instance(west, binding['node'], instance, PROJECT, 'Demo')
+            release = node.cluster_stage(runtime, slots[instance], self.package, self.fingerprint)['release']
+            start = c.review(instance, 'start', release, 'ok')['args']['operation']
+            self.assertEqual(c.approve(start)['state'], 'succeeded')
+            observed = c.observe(instance)
+            # Include a real-shaped grant so each of its fields is exercised.
+            observed['record_grant'] = {'sha256': 'e'*64, 'read': True, 'jobs': False}
+            observed['releases'][0]['record_grant_sha256'] = 'e'*64
+            baseline = (self.catalog.path / 'catalog.json').read_bytes()
+            memory = copy.deepcopy(saved)
+            corruptions = [
+                (('deployment',), []),
+                (('deployment', 'release'), 'x'*64),
+                (('deployment', 'intent'), 'x'*300_000),
+                (('deployment', 'observed'), {'nested': 'x'*300_000}),
+                (('record_grant',), 'x'*300_000),
+                (('record_grant', 'sha256'), 'x'*300_000),
+                (('record_grant', 'read'), 1),
+                (('record_grant', 'jobs'), 'false'),
+                (('record_grant', 'extra'), 'x'*300_000),
+                (('releases',), {}),
+                (('releases',), observed['releases'] * 33),
+                (('releases', 0), None),
+                (('releases', 0, 'release'), []),
+                (('releases', 0, 'commit'), 'a'*64),
+                (('releases', 0, 'artifact_sha256'), 'x'*64),
+                (('releases', 0, 'record_grant_sha256'), 'x'*300_000),
+                (('releases', 0, 'extra'), 'x'*300_000),
+                (('releases', 0, 'cluster_origin'), []),
+                (('releases', 0, 'cluster_origin', 'project'), 'd'*32),
+                (('releases', 0, 'cluster_origin', 'release'), 'x'*64),
+                (('releases', 0, 'cluster_origin', 'receipt_sha256'), 'x'*64),
+                (('releases', 0, 'cluster_origin', 'extra'), 'x'*300_000),
+            ]
+            for path, value in corruptions:
+                for action in ('start', 'stop'):
+                    with self.subTest(path=path, action=action):
+                        hostile = copy.deepcopy(observed)
+                        field = hostile
+                        for key in path[:-1]:
+                            field = field[key]
+                        field[path[-1]] = value
+                        with patch.object(self.transport, 'request', return_value=hostile):
+                            with self.assertRaises(ValueError):
+                                c.review(instance, action, release, 'ok')
+                        self.assertEqual(saved, memory)
+                        self.assertEqual((self.catalog.path / 'catalog.json').read_bytes(), baseline)
+            # A peer's rejected response cannot consume the other cluster's stop reserve.
+            stop = c.review(other, 'stop')['args']['operation']
+            self.assertEqual(c.approve(stop)['state'], 'succeeded')
+
+    def test_review_persists_only_bounded_deployment_fields(self):
+        self.init()
+        instance = 'b'*32
+        with self.catalog.locked() as saved:
+            c = lab.Controller(self.catalog, saved, self.transport)
+            cluster = c.create_cluster('West')['cluster']
+            binding, _ = self.peer(c, cluster, 1, [instance])
+            c.attach_instance(cluster, binding['node'], instance, PROJECT, 'Demo')
+            observed = c.observe(instance)
+            observed['deployment'] = {'release': 'a'*64, 'intent': 'stopped',
+                                      'observed': 'stopped', 'extra': 'x'*300_000}
+            with patch.object(self.transport, 'request', return_value=observed):
+                review = c.review(instance, 'stop')
+            self.assertEqual(review['current'], {'release': 'a'*64, 'intent': 'stopped', 'observed': 'stopped'})
+            self.assertLess(len(self.catalog.encode(saved)), 4096)
+
+    def test_controller_hostname_rules_match_prepared_ingress(self):
+        longest = '.'.join(['a'*63]*3 + ['b'*61])
+        self.assertEqual(len(longest), 253)
+        for host in ('app.example.test', 'a.b', '1.example.a1', longest,
+                     longest + 'b', 'a'*64 + '.test', 'a..test', 'a.example.123',
+                     'a.example.-test', 'a.example.test-', 'a.example.test.',
+                     'A.example.test', 'app', '127.0.0.1', 'a.é', None, []):
+            with self.subTest(host=host):
+                try:
+                    expected = runtime.hostname(host)
+                except ValueError:
+                    with self.assertRaises(ValueError):
+                        lab.hostname(host)
+                else:
+                    self.assertEqual(lab.hostname(host), expected)
 
     def test_records_bind_to_destination_and_require_fresh_staging_after_change(self):
         self.init()
