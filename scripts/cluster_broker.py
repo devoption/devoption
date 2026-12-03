@@ -25,8 +25,8 @@ BROKER = Path('/usr/local/libexec/devoption-deployment-broker')
 ADAPTER = Path('/usr/local/libexec/devoption-cluster-broker')
 NODE_CONFIG = Path('/etc/devoption/cluster-node.toml')
 EXPORT_CONFIG = Path('/etc/devoption/cluster-export.toml')
-# Reviewed private interface. Keep the underlying broker unchanged for local installs.
-BROKER_SHA256 = '7ffbca67be9a7eb65cad60a668daaaa88da418237942a7882d04b66ce8342fdd'
+# Reviewed private interface. Install this adapter with the matching broker.
+BROKER_SHA256 = 'bf7e2a8e11303157e25930c73c71bfdd2637ac327c65001aa2a5514eb2dd6702'
 RECEIPT_LIMIT = 4096
 STOP_RECEIPT_RESERVE = 64
 MAX_COMPONENT = 4 * 1024 * 1024
@@ -158,7 +158,7 @@ def clean_stage_dirs(runtime, state):
 
 def save_release(runtime, config, receipt, component, origin):
     clean_stage_dirs(runtime, config['state'])
-    manifest = {**receipt, 'policy': runtime.POLICY, 'runtime': 'wasmtime-49.0.4'}
+    manifest = {**receipt, 'policy': runtime.POLICY, 'runtime': 'wasmtime-49.0.7'}
     manifest['cluster_origin'] = origin
     records = runtime.record_policy(config, receipt['project'])
     if records:

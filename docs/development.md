@@ -85,6 +85,12 @@ The separate [library runner acceptance](library-builds.md#validation) runs only
 on an explicitly disposable Linux systemd host. Ordinary workspace tests compile
 but do not execute that privileged acceptance fixture.
 
+## Dependency advisories
+
+Run the networked [dependency advisory check](dependency-advisories.md) in addition
+to the offline checks above. It documents the pinned audit tool, current triage,
+explicit exceptions and their review dates.
+
 ## Continuous integration
 
 Code validation runs when a PR is opened, reopened, or receives new commits, on
@@ -92,8 +98,9 @@ pushes to `main`, and through the reusable release check. Marking a draft PR rea
 for review does not restart CI. PR title/body edits run only the separate
 contribution workflow, which validates issue references and change documentation.
 
-Rust formatting/Clippy, workspace tests and the debug build (including the
-explicit trusted offline fixture), and Python/Node checks run on every PR.
+RustSec dependency auditing, Rust formatting/Clippy, workspace tests and the debug
+build (including the explicit trusted offline fixture), and Python/Node checks
+run on every PR.
 A separate selection job compares the PR head against its merge base with the
 current PR base, using full Git history and a NUL-delimited diff without rename
 detection. This includes both sides of moves and avoids API file-count limits.
