@@ -1,5 +1,6 @@
 mod organization;
 mod personal_access_token;
+mod pipeline;
 mod project;
 mod repository;
 mod repository_release;
@@ -11,6 +12,7 @@ pub use organization::{
     Organization, OrganizationFactory, OrganizationMembership, OrganizationPolicy, OrganizationRole,
 };
 pub use personal_access_token::{PersonalAccessToken, TokenScope};
+pub use pipeline::{PipelineArtifact, PipelinePromotion, PipelineReleaseCursor, PipelineRun, PipelineTemplate};
 pub use project::{Project, ProjectFactory, ProjectPolicy};
 pub use repository::{Repository, RepositoryFactory, RepositoryKind, RepositoryPolicy};
 pub use repository_release::{ReleaseDocument, ReleaseDocumentation, RepositoryRelease};

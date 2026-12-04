@@ -16,6 +16,7 @@ interface PublishedRelease extends ReleaseSummary {
     tagObjectSha: string;
     notes: string | null;
     documentation: Documentation | null;
+    promoted: { runId: number; artifacts: { id: number; filename: string; digest: string }[] } | null;
 }
 
 const markdownClass =
@@ -142,6 +143,46 @@ export default function RepositoryRelease({
                     )}
                 </section>
 
+                {release.promoted && (
+                    <section
+                        className="space-y-3 rounded-xl bg-surface/65 p-5 sm:p-6"
+                        aria-labelledby="release-artifacts"
+                    >
+                        <div>
+                            <h2 id="release-artifacts" className="text-base font-semibold">
+                                Production artifacts
+                            </h2>
+                            <p className="mt-1 text-sm text-muted">
+                                Promoted unchanged from{' '}
+                                <Link
+                                    className="text-brand hover:underline"
+                                    href={base + '/-/pipelines/' + release.promoted.runId}
+                                >
+                                    pipeline #{release.promoted.runId}
+                                </Link>
+                                .
+                            </p>
+                        </div>
+                        <ul className="space-y-2">
+                            {release.promoted.artifacts.map((artifact) => (
+                                <li
+                                    key={artifact.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                                >
+                                    <a
+                                        className="font-medium text-brand hover:underline"
+                                        href={base + '/-/artifacts/' + artifact.id}
+                                    >
+                                        {artifact.filename}
+                                    </a>
+                                    <code className="text-xs wrap-anywhere text-muted" title={artifact.digest}>
+                                        sha256:{artifact.digest.slice(0, 14)}
+                                    </code>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
                 <section
                     id="release-docs"
                     className="scroll-mt-24 space-y-4 rounded-xl bg-surface/65 p-5 sm:p-6"

@@ -20,9 +20,11 @@ Compute the next [Semantic Version](https://semver.org/spec/v2.0.0.html) from th
 - **Minor** for a `feat` when there is no breaking change.
 - **Patch** for a `fix` or any merge without a major or minor signal. This patch floor is a project convention so docs-, test-, or maintenance-only merges still get a release.
 
-Choose the starting version explicitly when enabling automation for a repository that has no prior release. Automatic tagging, version calculation, and release publication are not implemented in this commit.
+Choose the starting version explicitly when enabling automation for a repository that has no prior release. The pipeline worker validates merged commit messages for release calculation and tags and publishes verified candidates. It does not enforce commit format before a merge, build on `main`, or deploy. See [pipeline promotion](pipelines.md#promote-without-rebuilding).
 
-## Proposed artifact contract
+## Artifact contract
+
+The [internal artifact registry](pipelines.md) now links pipeline outputs to releases by digest. The rest of this section describes future imports, multi-artifact roles, and deployments.
 
 The release is independent of how an artifact is built. The first attachment workflow should select an existing artifact from a configured registry, including one built elsewhere. A future pipeline would use the same attachment operation after registering its output. Don't add an artifact uploader or stub registry to this slice.
 
@@ -33,9 +35,9 @@ The release is independent of how an artifact is built. The first attachment wor
 
 Publishing the source release and making it eligible for deployment are separate events. A release with no artifacts is valid and is not a deployable bundle.
 
-## Proposed automatic changelog
+## Automatic release notes and future work-item references
 
-Generate release notes from the Conventional Commits included in the release.
+Automatic releases save release notes from the Conventional Commits used for versioning, with commit IDs and breaking-change annotations. A merge wrapper is not listed again when its individual changes are listed. Grouping by change type and rich source links remain improvements.
 
 When project management is integrated, include work items explicitly linked to the shipped commits or merged changes. Use the same Git range as the release notes. For the first release or a divergent branch, show the chosen baseline rather than assuming that the latest release by date is its ancestor.
 

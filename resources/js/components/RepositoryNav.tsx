@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 
-type Section = 'Files' | 'Commits' | 'Tags' | 'Releases';
+type Section = 'Files' | 'Commits' | 'Tags' | 'Releases' | 'Pipelines' | 'Registry';
 
 export function RepositoryNav({ base, current, branch }: { base: string; current: Section; branch?: string }) {
     const links: { label: Section; href: string }[] = [
@@ -8,6 +8,8 @@ export function RepositoryNav({ base, current, branch }: { base: string; current
         { label: 'Commits', href: `${base}/-/commits${branch ? `/${branch}` : ''}` },
         { label: 'Tags', href: `${base}/-/tags` },
         { label: 'Releases', href: `${base}/-/releases` },
+        { label: 'Pipelines', href: `${base}/-/pipelines` },
+        { label: 'Registry', href: `${base}/-/artifacts` },
     ];
 
     return (

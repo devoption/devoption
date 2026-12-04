@@ -306,7 +306,7 @@ async fn list_refs(path: &Path, prefix: &str, format: &str, limit: usize) -> lar
     .ok_or_else(|| laravel::Error::msg("Could not list repository refs."))
 }
 
-async fn run(path: &Path, args: &[&str], max_bytes: usize) -> laravel::Result<Option<Vec<u8>>> {
+pub(super) async fn run(path: &Path, args: &[&str], max_bytes: usize) -> laravel::Result<Option<Vec<u8>>> {
     let mut child = Command::new("git")
         .args(["--no-replace-objects", "-c", "core.hooksPath=/dev/null"])
         .args(args)

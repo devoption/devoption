@@ -16,6 +16,13 @@ pub enum RepositoryKind {
 }
 
 impl RepositoryKind {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::LaravelRustApp => "laravel_rust_app",
+            Self::LaravelRustLibrary => "laravel_rust_library",
+        }
+    }
+
     pub const fn label(self) -> &'static str {
         match self {
             Self::LaravelRustApp => "Laravel Rust App",

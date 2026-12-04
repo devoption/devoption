@@ -8,8 +8,9 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::http::handlers::pipelines::artifacts_for;
 use crate::http::handlers::repositories::load_repository_detail;
-use crate::models::{Repository, RepositoryPolicy, RepositoryRelease, User};
+use crate::models::{PipelinePromotion, Repository, RepositoryPolicy, RepositoryRelease, User};
 use crate::support::git_releases::{self, Tag, TagCreation};
 
 const RELEASES_PER_PAGE: usize = 50;
@@ -179,6 +180,13 @@ pub async fn index(
 pub async fn store(actor: User, repository: Repository, request: Request) -> laravel::Result<Redirect> {
     actor.authorize(RepositoryPolicy::update, &repository).await?;
     let form: PublishRelease = request.validate().await?;
+    if PipelinePromotion::query()
+        .filter(PipelinePromotion::repository_id.eq(repository.id) & PipelinePromotion::tag_name.eq(&form.tag_name))
+        .exists()
+        .await?
+    {
+        invalid!(tag_name => "This tag belongs to an automatic pipeline release.");
+    }
     let Some((object_sha, commit_sha)) = git_releases::resolve_tag(repository.storage_key, &form.tag_name).await?
     else {
         invalid!(tag_name => "Select an existing tag that points to a commit.");
@@ -275,6 +283,18 @@ pub async fn show(
         (None, Some(_)) => laravel::abort!(404),
         (None, None) => None,
     };
+    let promotion = PipelinePromotion::first_where(
+        PipelinePromotion::release_id.eq(release.id) & PipelinePromotion::repository_id.eq(repository.id),
+    )
+    .await?;
+    let promoted = if let Some(promotion) = promotion {
+        Some(serde_json::json!({
+            "runId": promotion.run_id,
+            "artifacts": artifacts_for(promotion.run_id).await?,
+        }))
+    } else {
+        None
+    };
     Ok(inertia::render(
         "repositories/Release",
         props! {
@@ -287,6 +307,7 @@ pub async fn show(
                 "title": release.title,
                 "notes": release.notes,
                 "documentation": documentation,
+                "promoted": promoted,
                 "createdAt": release.created_at.to_string(),
             }),
         },

@@ -3,7 +3,8 @@ use laravel::http::Method;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    git_http, organization_members, organizations, pending_approvals, projects, releases, repositories, sessions,
+    git_http, organization_members, organizations, pending_approvals, pipelines, projects, releases, repositories,
+    sessions,
 };
 use crate::models::{Organization, Project, Repository, User};
 
@@ -216,6 +217,36 @@ async fn dispatch_repository(
             Ok(releases::tags(actor, repository, host, origin).await?.into_response())
         }
         (Method::POST, Some("tags")) => Ok(releases::store_tag(actor, repository, request).await?.into_response()),
+        (Method::GET | Method::HEAD, Some("pipelines")) => Ok(pipelines::index(actor, repository, None, host, origin)
+            .await?
+            .into_response()),
+        (Method::GET | Method::HEAD, Some(act)) if act.starts_with("pipelines/") => {
+            let id = act
+                .strip_prefix("pipelines/")
+                .and_then(|id| id.parse().ok())
+                .or_abort(404)?;
+            Ok(pipelines::index(actor, repository, Some(id), host, origin)
+                .await?
+                .into_response())
+        }
+        (Method::POST, Some(act)) if act.starts_with("pipelines/") && act.ends_with("/retry") => {
+            let id = act
+                .strip_prefix("pipelines/")
+                .and_then(|act| act.strip_suffix("/retry"))
+                .and_then(|id| id.parse().ok())
+                .or_abort(404)?;
+            Ok(pipelines::retry(actor, repository, id).await?.into_response())
+        }
+        (Method::GET | Method::HEAD, Some("artifacts")) => Ok(pipelines::registry(actor, repository, host, origin)
+            .await?
+            .into_response()),
+        (Method::GET | Method::HEAD, Some(act)) if act.starts_with("artifacts/") => {
+            let id = act
+                .strip_prefix("artifacts/")
+                .and_then(|id| id.parse().ok())
+                .or_abort(404)?;
+            Ok(pipelines::download(actor, repository, id).await?.into_response())
+        }
         (Method::GET | Method::HEAD, Some("releases")) => Ok(releases::index(actor, repository, request, host, origin)
             .await?
             .into_response()),

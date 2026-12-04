@@ -112,6 +112,27 @@ export function AdminLayout({ title, description, breadcrumbs, actions, children
 
     const workspaceNav: NavItem[] = [
         {
+            label: 'Pipelines',
+            href: '/admin/pipelines',
+            active: pathname === '/admin/pipelines',
+            icon: (
+                <svg
+                    className="size-4 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                >
+                    <rect x="3" y="3" width="6" height="6" rx="1" />
+                    <rect x="15" y="15" width="6" height="6" rx="1" />
+                    <path d="M6 9v6a3 3 0 0 0 3 3h6M13 5h8m-8 4h5" />
+                </svg>
+            ),
+        },
+        {
             label: 'Organizations',
             href: '/admin/organizations',
             active: pathname === '/admin/organizations',

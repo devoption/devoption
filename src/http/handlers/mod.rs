@@ -9,6 +9,7 @@ pub mod password_resets;
 pub mod passwords;
 pub mod pending_approvals;
 pub mod personal_access_tokens;
+pub mod pipelines;
 pub mod profiles;
 pub mod projects;
 pub mod registrations;

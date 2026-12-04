@@ -4,6 +4,8 @@
 
 See [Repository releases](docs/releases.md) for the tag and release workflow, pinned documentation, and the proposed artifact and changelog integrations.
 
+See [Branch pipelines and the artifact registry](docs/pipelines.md) for the two global templates, worker prerequisites, and how a release promotes a tested artifact.
+
 ## About Laravel
 
 Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:

@@ -17,3 +17,4 @@
 /.cargo/config.local.toml
 /storage/repositories
 /storage/ssh
+/storage/pipelines

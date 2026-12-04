@@ -93,6 +93,8 @@ pub fn routes(route: &mut Router) {
             route
                 .get("/organizations", admin::organizations::index)
                 .with_head(Head::new().title("Admin · Organizations"));
+            route.get("/pipelines", admin::pipelines::index);
+            route.patch("/pipelines/{kind}", admin::pipelines::update_template);
         });
 
     // GitLab-style clean namespace fallback (`/{full_path}`, `/{full_path}/-/settings`, `/{full_path}/-/new`, etc.).

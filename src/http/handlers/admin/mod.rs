@@ -1,5 +1,6 @@
 pub mod dashboard;
 pub mod organizations;
+pub mod pipelines;
 pub mod roles;
 pub mod users;
 
