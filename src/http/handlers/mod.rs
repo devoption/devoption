@@ -12,6 +12,7 @@ pub mod personal_access_tokens;
 pub mod profiles;
 pub mod projects;
 pub mod registrations;
+pub mod releases;
 pub mod repositories;
 pub mod sessions;
 pub mod ssh_keys;

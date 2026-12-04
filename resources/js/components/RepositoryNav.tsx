@@ -1,11 +1,13 @@
 import { Link } from '@inertiajs/react';
 
-type Section = 'Files' | 'Commits';
+type Section = 'Files' | 'Commits' | 'Tags' | 'Releases';
 
 export function RepositoryNav({ base, current, branch }: { base: string; current: Section; branch?: string }) {
     const links: { label: Section; href: string }[] = [
         { label: 'Files', href: current === 'Commits' && branch ? `${base}/-/tree/${branch}` : base },
         { label: 'Commits', href: `${base}/-/commits${branch ? `/${branch}` : ''}` },
+        { label: 'Tags', href: `${base}/-/tags` },
+        { label: 'Releases', href: `${base}/-/releases` },
     ];
 
     return (

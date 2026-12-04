@@ -3,7 +3,7 @@ use laravel::http::Method;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    git_http, organization_members, organizations, pending_approvals, projects, repositories, sessions,
+    git_http, organization_members, organizations, pending_approvals, projects, releases, repositories, sessions,
 };
 use crate::models::{Organization, Project, Repository, User};
 
@@ -211,6 +211,23 @@ async fn dispatch_repository(
         (Method::DELETE, Some("settings")) => {
             let form = request.validate().await?;
             Ok(repositories::destroy(actor, repository, form).await?.into_response())
+        }
+        (Method::GET | Method::HEAD, Some("tags")) => {
+            Ok(releases::tags(actor, repository, host, origin).await?.into_response())
+        }
+        (Method::POST, Some("tags")) => Ok(releases::store_tag(actor, repository, request).await?.into_response()),
+        (Method::GET | Method::HEAD, Some("releases")) => Ok(releases::index(actor, repository, request, host, origin)
+            .await?
+            .into_response()),
+        (Method::POST, Some("releases")) => Ok(releases::store(actor, repository, request).await?.into_response()),
+        (Method::GET | Method::HEAD, Some(act)) if act.starts_with("releases/") => {
+            let id = act
+                .strip_prefix("releases/")
+                .and_then(|part| part.parse().ok())
+                .or_abort(404)?;
+            Ok(releases::show(actor, repository, id, request, host, origin)
+                .await?
+                .into_response())
         }
         (Method::GET | Method::HEAD, Some("commits")) => {
             Ok(repositories::commits(actor, repository, None, host, origin)
