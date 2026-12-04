@@ -3,14 +3,25 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg">
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i">
+        <script>
+            (function () {
+                try {
+                    var stored = localStorage.getItem('devoption-appearance') || 'system';
+                    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                    var isDark = stored === 'dark' || (stored === 'system' && prefersDark);
+                    document.documentElement.classList.toggle('dark', isDark);
+                } catch (_) {}
+            })();
+        </script>
 
         {{ vite_react_refresh() }}
         {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
         {{ inertia_head }}
     </head>
-    <body class="antialiased">
+    <body class="bg-canvas text-ink antialiased">
         {{ inertia }}
     </body>
 </html>

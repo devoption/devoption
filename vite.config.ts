@@ -21,7 +21,7 @@ export default defineConfig({
             input: 'resources/js/app.tsx',
             refresh: ['resources/views/**'],
             // The Rust server uses HTTP by default.
-            detectTls: false,
+            detectTls: 'lab.test',
         }),
         inertia(),
         react(),
@@ -29,7 +29,7 @@ export default defineConfig({
         wgslVitePlugin(),
     ]),
     server: {
-        host: 'localhost',
+        host: 'lab.test',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
         watch: { ignored: ['**/storage/**', '**/target/**'] },
     },

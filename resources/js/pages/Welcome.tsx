@@ -1,7 +1,11 @@
+import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import laravel from '../../images/laravel.svg';
 import sky from '../../images/sky.webp';
+import { DevOptionLogo } from '../components/DevOptionLogo';
+import { ThemeToggle } from '../components/ThemeToggle';
+import type { SharedProps } from '../types';
 
 interface Props {
     laravelVersion: string;
@@ -10,28 +14,62 @@ interface Props {
 const docs = 'https://laravel.com/rust/docs';
 
 export default function Welcome({ laravelVersion }: Props) {
-    return (
-        <>
-            <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-white text-[#706f6c]">
-                <Terrain />
+    const { auth } = usePage<SharedProps>().props;
 
-                <footer className="absolute inset-x-0 bottom-6 flex items-center justify-center gap-4">
-                    <img
-                        src={laravel}
-                        alt="Laravel"
-                        title={`Laravel for Rust v${laravelVersion}`}
-                        className="h-6 w-auto opacity-65"
-                    />
-                    <a
-                        href={docs}
-                        target="_blank"
-                        className="font-medium text-zinc-400 underline decoration-zinc-500/30 underline-offset-4 transition hover:decoration-zinc-500 text-[11px]"
-                    >
-                        Documentation
-                    </a>
-                </footer>
-            </div>
-        </>
+    return (
+        <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-canvas text-muted">
+            <Terrain />
+
+            <header className="absolute inset-x-0 top-0 z-10 flex h-18 items-center justify-between px-8">
+                <Link href="/" className="inline-flex items-center text-ink">
+                    <DevOptionLogo className="h-7 w-auto" />
+                </Link>
+
+                <nav className="flex items-center gap-3">
+                    <ThemeToggle />
+                    {auth.user ? (
+                        <Link
+                            href="/dashboard"
+                            className="rounded-lg bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition hover:bg-brand-hover"
+                        >
+                            Dashboard
+                        </Link>
+                    ) : (
+                        <>
+                            <Link
+                                href="/login"
+                                className="rounded-lg bg-surface/80 px-4 py-1.5 text-sm font-medium text-ink backdrop-blur-xs transition hover:bg-surface hover:text-brand"
+                            >
+                                Log in
+                            </Link>
+                            <Link
+                                href="/register"
+                                className="rounded-lg bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition hover:bg-brand-hover"
+                            >
+                                Register
+                            </Link>
+                        </>
+                    )}
+                </nav>
+            </header>
+
+            <footer className="absolute inset-x-0 bottom-6 flex items-center justify-center gap-4">
+                <img
+                    src={laravel}
+                    alt="Laravel"
+                    title={`Laravel for Rust v${laravelVersion}`}
+                    className="h-6 w-auto opacity-65 dark:invert"
+                />
+                <a
+                    href={docs}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[11px] font-medium text-muted underline decoration-line-strong underline-offset-4 transition hover:text-brand hover:decoration-brand"
+                >
+                    Documentation
+                </a>
+            </footer>
+        </div>
     );
 }
 
@@ -67,7 +105,7 @@ function Terrain() {
         <>
             {!rendering && (
                 <div
-                    className="absolute inset-0 bg-cover bg-top bg-no-repeat opacity-20"
+                    className="absolute inset-0 bg-cover bg-top bg-no-repeat opacity-20 dark:opacity-10"
                     style={{ backgroundImage: `url(${sky})` }}
                 />
             )}

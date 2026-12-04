@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DevOption">
+  <style>
+    path { fill: #7e5a79; }
+    @media (prefers-color-scheme: dark) {
+      path { fill: #b48ead; }
+    }
+  </style>
+  <path transform="translate(1.13093 1.7298)" d="M27.8238 30.3l-12.66 16.32H3.94384L16.6038 30.3 3.94384 13.92H15.1638l12.66 16.38Zm29.9705 8.5204v7.8h-27.18v-7.8h27.18Z" />
+</svg>

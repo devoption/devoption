@@ -1,14 +1,241 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @source '../js';
 
 @source not '../../src';
 @source not '../../storage';
 @source not '../../target';
 
-@theme {
+:root {
+    color-scheme: light;
+    --bg-canvas: #eceff4;
+    --bg-surface: #f8f9fb;
+    --bg-subtle: #e5e9f0;
+    --bg-input: #e9edf3;
+    --text-ink: #2e3440;
+    --text-muted: #4c566a;
+    --border-line: rgb(46 52 64 / 0.06);
+    --border-line-strong: rgb(46 52 64 / 0.12);
+    --color-accent: #7e5a79;
+    --color-accent-hover: #6c4c68;
+    --color-accent-foreground: #ffffff;
+    --color-accent-subtle: #e6dce5;
+    --color-danger-text: #bf616a;
+    --color-success-bg: #e7efe2;
+    --color-success-border: rgb(79 112 68 / 0.2);
+    --color-success-text: #3f5c35;
+    --color-warning-bg: #f3ebd8;
+    --color-warning-text: #7c5c1f;
+}
+
+:root.dark {
+    color-scheme: dark;
+    --bg-canvas: #2e3440;
+    --bg-surface: #343b49;
+    --bg-subtle: #282e39;
+    --bg-input: #2a303c;
+    --text-ink: #eceff4;
+    --text-muted: #adb8cb;
+    --border-line: rgb(216 222 233 / 0.05);
+    --border-line-strong: rgb(216 222 233 / 0.1);
+    --color-accent: #b48ead;
+    --color-accent-hover: #c39ebc;
+    --color-accent-foreground: #1e222a;
+    --color-accent-subtle: #3d394a;
+    --color-danger-text: #e08b93;
+    --color-success-bg: #323e36;
+    --color-success-border: rgb(163 190 140 / 0.2);
+    --color-success-text: #a3be8c;
+    --color-warning-bg: #3e392d;
+    --color-warning-text: #ebcb8b;
+}
+
+@theme inline {
+    --color-canvas: var(--bg-canvas);
+    --color-surface: var(--bg-surface);
+    --color-subtle: var(--bg-subtle);
+    --color-input: var(--bg-input);
+    --color-ink: var(--text-ink);
+    --color-muted: var(--text-muted);
+    --color-line: var(--border-line);
+    --color-line-strong: var(--border-line-strong);
+    --color-brand: var(--color-accent);
+    --color-brand-hover: var(--color-accent-hover);
+    --color-brand-foreground: var(--color-accent-foreground);
+    --color-brand-subtle: var(--color-accent-subtle);
+    --color-danger: var(--color-danger-text);
+    --color-success-bg: var(--color-success-bg);
+    --color-success-border: var(--color-success-border);
+    --color-success-text: var(--color-success-text);
+    --color-warning-bg: var(--color-warning-bg);
+    --color-warning-text: var(--color-warning-text);
+
+    --color-nord-0: #2e3440;
+    --color-nord-1: #3b4252;
+    --color-nord-2: #434c5e;
+    --color-nord-3: #4c566a;
+    --color-nord-4: #d8dee9;
+    --color-nord-5: #e5e9f0;
+    --color-nord-6: #eceff4;
+    --color-nord-7: #8fbcbb;
+    --color-nord-8: #88c0d0;
+    --color-nord-9: #81a1c1;
+    --color-nord-10: #5e81ac;
+    --color-nord-11: #bf616a;
+    --color-nord-12: #d08770;
+    --color-nord-13: #ebcb8b;
+    --color-nord-14: #a3be8c;
+    --color-nord-15: #b48ead;
+
     --font-sans:
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+}
+
+@layer base {
+    body {
+        background-color: var(--bg-canvas);
+        color: var(--text-ink);
+    }
+}
+
+@layer components {
+    .app-select-trigger {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        min-width: 0;
+        max-width: 100%;
+        min-height: 3rem;
+        padding: 0.625rem 0.875rem;
+        border: 1px solid var(--border-line-strong);
+        border-radius: 0.5rem;
+        background: var(--bg-input);
+        color: var(--text-ink);
+        font-size: 0.9375rem;
+        line-height: 1.25rem;
+        text-align: left;
+        cursor: pointer;
+        transition:
+            border-color 150ms,
+            background-color 150ms;
+    }
+
+    .app-select-trigger[data-size='compact'] {
+        min-height: 2.375rem;
+        padding: 0.375rem 0.625rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+    }
+
+    .app-select-trigger[data-tone='surface'] {
+        background: var(--bg-surface);
+    }
+
+    .app-select-trigger:not(:disabled):hover,
+    .app-select-trigger[data-popup-open] {
+        border-color: var(--color-accent);
+    }
+
+    .app-select-trigger[aria-invalid='true'] {
+        border-color: var(--color-danger-text);
+    }
+
+    .app-select-trigger:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
+
+    .app-select-trigger:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    .app-select-value {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .app-select-chevron {
+        flex: none;
+        color: var(--text-muted);
+    }
+
+    .app-select-trigger[data-popup-open] .app-select-chevron {
+        color: var(--color-accent);
+        transform: rotate(180deg);
+    }
+
+    .app-select-positioner {
+        z-index: 50;
+        width: max-content;
+        min-width: min(var(--anchor-width), var(--available-width));
+        max-width: min(max(28rem, var(--anchor-width)), var(--available-width));
+    }
+
+    .app-select-popup {
+        max-height: min(18rem, var(--available-height));
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding: 0.25rem;
+        border: 1px solid var(--border-line-strong);
+        border-radius: 0.625rem;
+        background: var(--bg-surface);
+        color: var(--text-ink);
+        box-shadow:
+            0 12px 28px rgb(20 24 32 / 0.2),
+            0 2px 5px rgb(20 24 32 / 0.12);
+        font-size: 0.875rem;
+    }
+
+    .app-select-trigger[data-mono],
+    .app-select-popup[data-mono] {
+        font-family: var(--font-mono);
+    }
+
+    .app-select-option {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 1rem;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 2.25rem;
+        padding: 0.375rem 0.625rem;
+        border-radius: 0.375rem;
+        cursor: pointer;
+    }
+
+    .app-select-option[data-selected] {
+        font-weight: 600;
+    }
+
+    .app-select-option[data-highlighted] {
+        background: var(--color-accent-subtle);
+        outline: 1px solid var(--color-accent);
+        outline-offset: -1px;
+    }
+
+    .app-select-option[data-disabled] {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    .app-select-option-label {
+        overflow-wrap: anywhere;
+    }
+
+    .app-select-indicator {
+        color: var(--color-accent);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .app-select-trigger {
+            transition: none;
+        }
+    }
 }

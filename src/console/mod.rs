@@ -1,4 +1,7 @@
+mod git_ssh;
 mod inspire;
+mod make_admin;
+mod seed_sample;
 
 use laravel::schedule::{self, Schedule};
 

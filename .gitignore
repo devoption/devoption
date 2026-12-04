@@ -15,3 +15,5 @@
 # Local environment
 .env
 /.cargo/config.local.toml
+/storage/repositories
+/storage/ssh
