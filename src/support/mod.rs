@@ -6,6 +6,8 @@ pub mod git_ssh;
 pub mod google;
 pub mod ideas;
 pub mod impersonation;
+pub mod infrastructure;
 pub mod pipelines;
+pub mod release_deployments;
 pub mod system_mail;
 pub mod two_factor;

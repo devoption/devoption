@@ -59,3 +59,10 @@ export function formatAdminDate(iso: string): string {
         year: 'numeric',
     }).format(date);
 }
+
+export function formatObservationTime(iso: string): string {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime())
+        ? iso
+        : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+}

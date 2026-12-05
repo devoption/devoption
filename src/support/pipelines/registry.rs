@@ -1,4 +1,4 @@
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use laravel::model::create;
@@ -7,18 +7,75 @@ use sha2::{Digest, Sha256};
 use tokio::fs::{self, File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::models::{PipelineArtifact, PipelineRun};
+use crate::models::{NodeArchitecture, PipelineArtifact, PipelineRun};
 
 const MAX_REPORT_SIZE: u64 = 32 * 1024 * 1024;
 const MAX_PACKAGE_SIZE: u64 = 512 * 1024 * 1024;
-pub const REQUIRED_OUTPUTS: [(&str, &str); 6] = [
-    ("package", "artifact"),
+const REPORTS: [(&str, &str); 5] = [
     ("sbom", "sbom.cdx.json"),
     ("vulnerabilities", "vulnerabilities.json"),
     ("tests", "tests.xml"),
     ("doctests", "doctests.log"),
     ("coverage", "coverage.json"),
 ];
+pub const APP_PACKAGES: [(&str, &str); 2] = [
+    ("package-linux-arm64", "app-linux-arm64.tar.gz"),
+    ("package-linux-amd64", "app-linux-amd64.tar.gz"),
+];
+const LIBRARY_PACKAGE: [(&str, &str); 1] = [("package", "artifact")];
+
+pub fn required_outputs(kind: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let packages: &[_] = if kind == "laravel_rust_app" {
+        &APP_PACKAGES
+    } else {
+        &LIBRARY_PACKAGE
+    };
+    packages.iter().copied().chain(REPORTS)
+}
+
+pub fn package_architecture(role: &str) -> Option<NodeArchitecture> {
+    match role {
+        "package-linux-arm64" => Some(NodeArchitecture::Aarch64),
+        "package-linux-amd64" => Some(NodeArchitecture::X86_64),
+        _ => None,
+    }
+}
+
+pub fn is_package(role: &str) -> bool {
+    role == "package" || package_architecture(role).is_some()
+}
+
+pub async fn bundle_architecture(path: PathBuf) -> laravel::Result<Option<NodeArchitecture>> {
+    Ok(tokio::task::spawn_blocking(move || read_architecture(path)).await?)
+}
+
+fn read_architecture(path: PathBuf) -> Option<NodeArchitecture> {
+    let file = std::fs::File::open(path).ok()?;
+    let decompressed = flate2::read::GzDecoder::new(file).take(64 * 1024 * 1024);
+    let mut archive = tar::Archive::new(decompressed);
+    for item in archive.entries().ok()?.take(100_000) {
+        let mut item = item.ok()?;
+        let path = item.path().ok()?;
+        if path != Path::new("bin/app") && path != Path::new("./bin/app") {
+            continue;
+        }
+        if !item.header().entry_type().is_file() {
+            return None;
+        }
+        let mut header = [0u8; 20];
+        item.read_exact(&mut header).ok()?;
+        if header[..6] != *b"\x7fELF\x02\x01" {
+            return None;
+        }
+        return match u16::from_le_bytes([header[18], header[19]]) {
+            62 => Some(NodeArchitecture::X86_64),
+            183 => Some(NodeArchitecture::Aarch64),
+            _ => None,
+        };
+    }
+    None
+}
+
 pub const SIGNED_OUTPUTS: [(&str, &str); 3] = [
     ("manifest", "provenance.json"),
     ("signature", "provenance.sig"),
@@ -45,7 +102,7 @@ pub fn blob_path(root: &Path, digest: &str) -> laravel::Result<PathBuf> {
 }
 
 pub async fn store(root: &Path, source: &Path, role: &str, filename: &str) -> laravel::Result<Blob> {
-    let max_size = if role == "package" {
+    let max_size = if is_package(role) {
         MAX_PACKAGE_SIZE
     } else {
         MAX_REPORT_SIZE

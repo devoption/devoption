@@ -1,0 +1,26 @@
+[Unit]
+Description=DevOption application slot %i
+After=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+WorkingDirectory=/var/lib/devoption-apps/slots/%i
+EnvironmentFile=/var/lib/devoption-deployer/%i.env
+ExecStart=/var/lib/devoption-apps/slots/%i/bin/app
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=30s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/var/lib/devoption-node /var/lib/devoption-deployer -/etc/devoption-node
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

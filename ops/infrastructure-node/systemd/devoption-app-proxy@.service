@@ -1,0 +1,12 @@
+[Unit]
+Description=DevOption local application proxy %i
+
+[Service]
+Type=exec
+DynamicUser=yes
+ExecStart=/usr/bin/python3 /usr/local/lib/devoption-node/deploy.py proxy %i
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_UNIX

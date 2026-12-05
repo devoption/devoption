@@ -26,7 +26,7 @@ Choose the starting version explicitly when enabling automation for a repository
 
 The [internal artifact registry](pipelines.md) now links pipeline outputs to releases by digest. The rest of this section describes future imports, multi-artifact roles, and deployments.
 
-The release is independent of how an artifact is built. Pipeline promotion attaches the verified output from the internal registry today. Manually attaching an externally built artifact, assigning multiple artifact roles, and deploying the result are not implemented.
+The release is independent of how an artifact is built. Pipeline promotion attaches the verified output from the internal registry today. An existing signed Linux app bundle can be [deployed explicitly to a prepared node](infrastructure.md#deploy-an-application-release). Manually attaching an externally built artifact and assigning multiple artifact roles are not implemented.
 
 - **Identity.** Store an attachment from the release ID to an artifact record with a registry identity, repository and immutable digest. Use a named slot such as `web` or `worker` and record the kind, media type, platform and size when available. Versions and image tags are display metadata, not deployable identifiers. The registry owns the blobs and manifests. The release owns its attachment history.
 - **Verification.** Resolve and verify the digest at the registry and enforce the actor's attach and artifact access permissions. Where provenance is available, verify that it identifies the same repository and commit as the release. Show what is verified, missing, or mismatched. Keep SBOMs and scan results scoped to artifact digests so a new report does not change the artifact.

@@ -138,6 +138,27 @@ export function AdminLayout({ title, description, breadcrumbs, actions, children
         ...(user?.is_admin
             ? [
                   {
+                      label: 'Infrastructure',
+                      href: '/admin/infrastructure',
+                      active: pathname === '/admin/infrastructure' || pathname.startsWith('/admin/infrastructure/'),
+                      icon: (
+                          <svg
+                              className="size-4 shrink-0"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.75"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                          >
+                              <rect x="3" y="3" width="18" height="6" rx="2" />
+                              <rect x="3" y="15" width="18" height="6" rx="2" />
+                              <path d="M7 6h.01M7 18h.01M12 9v6" />
+                          </svg>
+                      ),
+                  },
+                  {
                       label: 'System email',
                       href: '/admin/mail',
                       active: pathname === '/admin/mail',

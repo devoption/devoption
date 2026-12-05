@@ -126,6 +126,27 @@ pub fn routes(route: &mut Router) {
                 .with_head(Head::new().title("Admin · System email"));
             route.put("/mail", admin::mail::update);
             route.post("/mail/check", admin::mail::test_connection);
+            route
+                .get("/infrastructure", admin::infrastructure::index)
+                .with_head(Head::new().title("Admin · Infrastructure"));
+            route.post("/infrastructure/clusters", admin::infrastructure::store);
+            route
+                .get("/infrastructure/clusters/{id}", admin::infrastructure::show)
+                .with_head(Head::new().title("Admin · Cluster"));
+            route.post("/infrastructure/clusters/{id}/grants", admin::infrastructure::grant);
+            route.delete(
+                "/infrastructure/clusters/{id}/grants/{grant_id}",
+                admin::infrastructure::revoke_grant,
+            );
+            route.post("/infrastructure/clusters/{id}/nodes", admin::infrastructure::add_node);
+            route.post(
+                "/infrastructure/clusters/{id}/nodes/{node_id}/invitation",
+                admin::infrastructure::invite,
+            );
+            route.delete(
+                "/infrastructure/clusters/{id}/nodes/{node_id}/credential",
+                admin::infrastructure::revoke_node,
+            );
             route.get("/pipelines", admin::pipelines::index);
             route.patch("/pipelines/{kind}", admin::pipelines::update_template);
         });

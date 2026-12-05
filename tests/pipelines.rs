@@ -49,15 +49,37 @@ async fn signed_fixture(root: &Path, run: &PipelineRun, fixture_key: &Path) -> l
     } else {
         None
     };
-    for (role, file) in pipelines::registry::REQUIRED_OUTPUTS {
+    for (role, file) in pipelines::registry::required_outputs(&run.kind) {
         if let Some(package) = library.as_ref().filter(|_| role == "package") {
             fs::copy(package, dir.join(file)).await?;
+        } else if let Some(architecture) = pipelines::registry::package_architecture(role) {
+            let machine = if architecture == app::models::NodeArchitecture::Aarch64 {
+                183
+            } else {
+                62
+            };
+            let mut bytes = [0u8; 20];
+            bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");
+            bytes[18] = machine;
+            let gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            let mut tar = tar::Builder::new(gzip);
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            tar.append_data(&mut header, "./bin/app", bytes.as_slice())?;
+            fs::write(dir.join(file), tar.into_inner()?.finish()?).await?;
         } else {
             fs::write(dir.join(file), format!("test fixture {role} for {}", run.kind)).await?;
         }
         blobs.push(pipelines::registry::store(root, &dir.join(file), role, file).await?);
     }
-    let digest = blobs.iter().find(|blob| blob.role == "package").unwrap().digest.clone();
+    let digest = blobs
+        .iter()
+        .find(|blob| pipelines::registry::is_package(&blob.role))
+        .unwrap()
+        .digest
+        .clone();
     fs::write(
         dir.join("provenance.json"),
         serde_json::to_vec(&json!({
@@ -239,6 +261,11 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
             .assert_json_path("progress.output", json!(null));
 
         let digest = signed_fixture(&root, run, &fixture_key).await?;
+        let primary_role = if kind == "laravel_rust_app" {
+            "package-linux-arm64"
+        } else {
+            "package"
+        };
         let completed = app.get(&progress_url).acting_as(&owner).await;
         completed.assert_ok().assert_json_path("selected.run.status", "passed");
         assert!(
@@ -246,12 +273,13 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|artifact| artifact["role"] == "package" && artifact["digest"] == digest)
+                .any(|artifact| artifact["role"] == primary_role && artifact["digest"] == digest)
         );
-        let package =
-            PipelineArtifact::first_where(PipelineArtifact::run_id.eq(run.id) & PipelineArtifact::role.eq("package"))
-                .await?
-                .unwrap();
+        let package = PipelineArtifact::first_where(
+            PipelineArtifact::run_id.eq(run.id) & PipelineArtifact::role.eq(primary_role),
+        )
+        .await?
+        .unwrap();
         app.get(format!("{base}/artifacts"))
             .acting_as(&owner)
             .await
@@ -284,6 +312,35 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
             pipelines::promote(&repo, &template, &root, "v0.1.0").await?;
             assert!(git_releases::resolve_tag(repo.storage_key, "v0.1.0").await?.is_none());
             fs::write(&address, &before).await?;
+            let mut amd64 = PipelineArtifact::first_where(
+                PipelineArtifact::run_id.eq(run.id) & PipelineArtifact::role.eq("package-linux-amd64"),
+            )
+            .await?
+            .unwrap();
+            update!(amd64 {
+                role: "missing-target-fixture"
+            })
+            .await?;
+            pipelines::promote(&repo, &template, &root, "v0.1.0").await?;
+            assert!(git_releases::resolve_tag(repo.storage_key, "v0.1.0").await?.is_none());
+            update!(amd64 {
+                role: "package-linux-amd64"
+            })
+            .await?;
+            let amd64_digest = amd64.digest.clone();
+            let amd64_length = amd64.byte_count;
+            update!(amd64 {
+                digest: &package.digest,
+                byte_count: package.byte_count
+            })
+            .await?;
+            pipelines::promote(&repo, &template, &root, "v0.1.0").await?;
+            assert!(git_releases::resolve_tag(repo.storage_key, "v0.1.0").await?.is_none());
+            update!(amd64 {
+                digest: &amd64_digest,
+                byte_count: amd64_length
+            })
+            .await?;
         }
         if kind == "laravel_rust_library" {
             pipelines::promote(&repo, &template, &root, "v0.2.0").await?;
@@ -336,7 +393,14 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
             .assert_inertia()
             .equals("released.0.tag", "v0.1.0")
             .equals("released.0.artifacts.0.digest", &digest)
-            .equals("released.0.artifacts.1.filename", "sbom.cdx.json")
+            .equals(
+                if kind == "laravel_rust_app" {
+                    "released.0.artifacts.2.filename"
+                } else {
+                    "released.0.artifacts.1.filename"
+                },
+                "sbom.cdx.json",
+            )
             .equals("testing", json!([]));
 
         if kind == "laravel_rust_library" {
@@ -398,7 +462,14 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
                 .assert_inertia()
                 .equals("released.0.tag", "v0.1.0")
                 .equals("released.0.artifacts.0.digest", &digest)
-                .equals("released.0.artifacts.1.filename", "sbom.cdx.json")
+                .equals(
+                    if kind == "laravel_rust_app" {
+                        "released.0.artifacts.2.filename"
+                    } else {
+                        "released.0.artifacts.1.filename"
+                    },
+                    "sbom.cdx.json",
+                )
                 .equals("olderRelease", json!(null));
         }
         git::delete_bare_repo(repo.storage_key).await?;

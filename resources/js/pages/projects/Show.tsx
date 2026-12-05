@@ -92,6 +92,12 @@ export default function ProjectShow({ project, repositories }: Props) {
                                 Add repository
                             </Link>
                             <Link
+                                href={`${projectBase}/deployment-targets`}
+                                className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
+                            >
+                                Deployment targets
+                            </Link>
+                            <Link
                                 href={`${projectBase}/settings`}
                                 className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
                             >

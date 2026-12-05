@@ -4,6 +4,14 @@
 
 ### Added
 
+- Show active deployment endpoints, scoped app log tails, and per-node resource observations. [#500](https://github.com/devoption/devoption/issues/500)
+
+- Build, sign and promote both Linux ARM64 and x86-64 app bundles in one run, and select the matching release artifact at deployment. [#499](https://github.com/devoption/devoption/issues/499)
+
+- Deploy an unchanged signed application release to one eligible Linux node, with startup health checks and deployment history. [#498](https://github.com/devoption/devoption/issues/498)
+
+- Add the application cluster catalog, explicit placement access, and prepared node enrollment. [#497](https://github.com/devoption/devoption/issues/497)
+
 - Show live pipeline jobs and logs, and inspect dependencies, vulnerability findings, coverage, and test reports in pipelines, the registry, and releases. [#485](https://github.com/devoption/devoption/issues/485), [#489](https://github.com/devoption/devoption/issues/489)
 - Browse individual commit diffs, open merge requests, render repository READMEs, and clean up branches. [#486](https://github.com/devoption/devoption/issues/486), [#487](https://github.com/devoption/devoption/issues/487), [#490](https://github.com/devoption/devoption/issues/490), [#491](https://github.com/devoption/devoption/issues/491)
 - Group artifacts by version and serve released crates through an authenticated Cargo sparse index. [#488](https://github.com/devoption/devoption/issues/488)

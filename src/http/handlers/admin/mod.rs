@@ -1,6 +1,7 @@
 pub mod authentication;
 pub mod dashboard;
 pub mod impersonations;
+pub mod infrastructure;
 pub mod mail;
 pub mod organizations;
 pub mod pipelines;

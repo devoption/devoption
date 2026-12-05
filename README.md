@@ -9,10 +9,11 @@ DevOption is a self-hosted software factory for individuals and teams. This bran
 | Repositories | Host Git repositories in organizations and projects. Clone and push over SSH or HTTPS, browse files and rendered READMEs, inspect commit diffs, open and review merge requests, and clean up branches. Merge changes with Git. |
 | Pipelines | Run globally managed templates for Laravel Rust apps and Rust libraries. Follow jobs and logs in the browser and inspect test results, code coverage, SBOMs, and vulnerability reports. |
 | Registry and releases | Group artifacts by testing run or release version. Promote the exact tested and signed artifact without rebuilding. Consume released crates from an authenticated Cargo sparse index. Releases can pin repository documentation and include generated notes. |
+| Infrastructure | Define shared and dedicated clusters, grant project placement access, enroll prepared Linux nodes, and deploy a signed release to one prepared, compatible systemd node. |
 | Ideas | Triage ideas across the workspace, an organization, or a project. Record pros and cons, assign tasks to users, and accept product feedback through project-scoped keys. |
 | Administration | Create and approve users, assign roles, and use audited read-only support sessions. Configure public registration, required two-factor authentication, Google sign-in, and SMTP delivery for system email. |
 
-This checkpoint does not deploy applications or create ephemeral environments. Registry promotion attaches a verified artifact to a release. There is no OCI endpoint, in-app merge action, or agent task assignment.
+Registry promotion attaches a verified artifact to a release. Deployments are a separate, explicit action on the release page. This checkpoint does not create ephemeral environments. There is no OCI endpoint, in-app merge action, or agent task assignment.
 
 ## Run locally
 
@@ -46,6 +47,7 @@ Run `cargo run --locked -- queue:work` in a separate terminal to process backgro
 
 - [Branch pipelines, artifact reports, and Cargo registry](docs/pipelines.md)
 - [Tags, releases, and pinned documentation](docs/releases.md)
+- [Application infrastructure](docs/infrastructure.md)
 - [Ideas and product feedback](docs/ideas.md)
 - [Authentication settings](docs/authentication.md) and [support impersonation](docs/impersonation.md)
 - [System email](docs/system-email.md)

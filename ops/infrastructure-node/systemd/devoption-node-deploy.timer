@@ -1,0 +1,10 @@
+[Unit]
+Description=Poll DevOption for assigned releases
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=15s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

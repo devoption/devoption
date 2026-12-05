@@ -1,0 +1,17 @@
+[Unit]
+Description=Reconcile assigned DevOption deployments
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/devoption-node/deployment.env
+ExecStart=/usr/bin/python3 /usr/local/lib/devoption-node/deploy.py run --check-in-url ${DEVOPTION_CHECK_IN_URL} --credential-file ${DEVOPTION_NODE_CREDENTIAL_FILE}
+TimeoutStartSec=12min
+UMask=0022
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+StateDirectory=devoption-deployer
+StateDirectoryMode=0700
+ReadWritePaths=/etc/systemd/system /var/lib/devoption-apps

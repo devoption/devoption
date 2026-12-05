@@ -59,7 +59,11 @@ case "$1" in
     llvm-cov) printf '{"coverage":"fixture"}\n' > "$FIXTURE_OUT/coverage.json" ;;
     metadata) printf '{"packages":[{"manifest_path":"%s/Cargo.toml","targets":[{"kind":["bin"],"name":"sample"}]}]}\n' "$PWD" ;;
     build)
-        printf '#!/bin/sh\n' > "$PWD/sample"
+        while [ "$#" -gt 1 ] && [ "$1" != --target ]; do
+            shift
+        done
+        test "$1" = --target
+        printf '%s\n' "$2" > "$PWD/sample"
         printf '{"reason":"compiler-artifact","target":{"name":"sample","kind":["bin"]},"executable":"%s/sample"}\n' "$PWD"
         ;;
     package)
@@ -91,19 +95,31 @@ esac
             .output()
             .unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
-        for (_, file) in app::support::pipelines::registry::REQUIRED_OUTPUTS {
+        for (_, file) in app::support::pipelines::registry::required_outputs(kind) {
             assert!(out.join(file).is_file(), "{kind} did not create {file}");
         }
         if kind == "laravel_rust_app" {
-            let listing = Command::new("tar")
-                .current_dir(&out)
-                .args(["-tzf", "artifact"])
-                .output()
-                .unwrap();
-            assert!(listing.status.success());
-            let files = String::from_utf8(listing.stdout).unwrap();
-            assert!(files.contains("./bin/app"));
-            assert!(files.contains("./public/index.html"));
+            for (file, target) in [
+                ("app-linux-arm64.tar.gz", "aarch64-unknown-linux-gnu"),
+                ("app-linux-amd64.tar.gz", "x86_64-unknown-linux-gnu"),
+            ] {
+                let listing = Command::new("tar")
+                    .current_dir(&out)
+                    .args(["-tzf", file])
+                    .output()
+                    .unwrap();
+                assert!(listing.status.success());
+                let files = String::from_utf8(listing.stdout).unwrap();
+                assert!(files.contains("./bin/app"));
+                assert!(files.contains("./public/index.html"));
+                let bin = Command::new("tar")
+                    .current_dir(&out)
+                    .args(["-xOzf", file, "./bin/app"])
+                    .output()
+                    .unwrap();
+                assert!(bin.status.success());
+                assert_eq!(String::from_utf8(bin.stdout).unwrap().trim(), target);
+            }
             assert!(
                 fs::read_to_string(out.join("frontend.log"))
                     .unwrap()

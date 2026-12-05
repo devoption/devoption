@@ -9,6 +9,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::http::handlers::pipelines::artifacts_for;
+use crate::http::handlers::release_deployments;
 use crate::http::handlers::repositories::load_repository_detail;
 use crate::models::{PipelinePromotion, Repository, RepositoryPolicy, RepositoryRelease, User};
 use crate::support::git_releases::{self, Tag, TagCreation};
@@ -295,10 +296,12 @@ pub async fn show(
     } else {
         None
     };
+    let deployments = release_deployments::page(&actor, &repository, &release).await?;
     Ok(inertia::render(
         "repositories/Release",
         props! {
             repository => detail,
+            deployments,
             release => serde_json::json!({
                 "id": release.id,
                 "tagName": release.tag_name,
@@ -311,7 +314,8 @@ pub async fn show(
                 "createdAt": release.created_at.to_string(),
             }),
         },
-    ))
+    )
+    .with_header("cache-control", "private, no-store"))
 }
 
 async fn with_releases(repository_id: u64, tags: Vec<Tag>) -> laravel::Result<Vec<TagRow>> {

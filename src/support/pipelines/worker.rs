@@ -171,18 +171,20 @@ async fn execute(
             ));
         }
     };
-    for (role, path) in registry::REQUIRED_OUTPUTS {
-        let filename = match (role, run.kind.as_str()) {
-            ("package", "laravel_rust_app") => "app.tar.gz",
-            ("package", _) => "library.crate",
-            _ => path,
-        };
+    for (role, path) in registry::required_outputs(&run.kind) {
+        let filename = if role == "package" { "library.crate" } else { path };
         // Failed runs can retain evidence, but an incomplete package must not enter the registry.
-        if role == "package" && !success {
+        if registry::is_package(role) && !success {
             continue;
         }
-        if fs::symlink_metadata(outputs.join(path)).await.is_ok() {
-            blobs.push(registry::store(&settings.root, &outputs.join(path), role, filename).await?);
+        let output = outputs.join(path);
+        if fs::symlink_metadata(&output).await.is_ok() {
+            if let Some(arch) = registry::package_architecture(role)
+                && registry::bundle_architecture(output.clone()).await? != Some(arch)
+            {
+                continue;
+            }
+            blobs.push(registry::store(&settings.root, &output, role, filename).await?);
         }
     }
     if fs::symlink_metadata(log).await.is_ok() {
@@ -194,13 +196,16 @@ async fn execute(
             Some("One or more pipeline stages failed. See the run log and reports.".into()),
         ));
     }
-    if !registry::REQUIRED_OUTPUTS.iter().all(|(role, _)| {
+    if !registry::required_outputs(&run.kind).all(|(role, _)| {
         blobs
             .iter()
-            .any(|b| &b.role == role && (b.byte_count > 0 || *role == "doctests"))
+            .any(|b| b.role == role && (b.byte_count > 0 || role == "doctests"))
     }) {
-        blobs.retain(|blob| blob.role != "package");
-        return Ok((blobs, Some("The runner did not produce all required outputs.".into())));
+        blobs.retain(|blob| !registry::is_package(&blob.role));
+        return Ok((
+            blobs,
+            Some("The runner did not produce all required reports and architecture-matched packages.".into()),
+        ));
     }
     sign(settings, run, dir, &mut blobs).await?;
     Ok((blobs, None))

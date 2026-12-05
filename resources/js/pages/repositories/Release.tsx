@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 
 import { PipelineReports } from '../../components/PipelineReports';
+import { type DeploymentDetails, ReleaseDeployments } from '../../components/ReleaseDeployments';
 import { RepositoryMarkdown } from '../../components/RepositoryMarkdown';
 import { RepositoryNav } from '../../components/RepositoryNav';
 import { formatAdminDate } from '../../components/admin/types';
@@ -58,9 +59,11 @@ function ReleaseMarkdown({
 export default function RepositoryRelease({
     repository,
     release,
+    deployments,
 }: {
     repository: ReleaseRepository;
     release: PublishedRelease;
+    deployments: DeploymentDetails | null;
 }) {
     const base = `/${repository.fullPath}`;
     const releasesUrl = `${base}/-/releases`;
@@ -169,6 +172,9 @@ export default function RepositoryRelease({
                             ))}
                         </ul>
                     </section>
+                )}
+                {deployments && (
+                    <ReleaseDeployments releaseUrl={releaseUrl} repositoryUrl={base} details={deployments} />
                 )}
                 <section
                     id="release-docs"

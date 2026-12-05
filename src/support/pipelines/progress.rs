@@ -24,6 +24,8 @@ const JOBS: &[(&str, &str)] = &[
     ("doctests", "Rust doctests"),
     ("coverage", "Rust coverage"),
     ("app-bundle", "Native app bundle"),
+    ("app-bundle-arm64", "Native app bundle (Linux ARM64)"),
+    ("app-bundle-amd64", "Native app bundle (Linux x86-64)"),
     ("cargo-package", "Cargo package"),
 ];
 
@@ -165,6 +167,17 @@ fn window(job: Option<&'static str>, log: &[u8]) -> Output {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_arm64_and_amd64_build_logs_separate() {
+        let log = b"--- Native app bundle (Linux ARM64) ---\narm output\nPassed: Native app bundle (Linux ARM64)\n--- Native app bundle (Linux x86-64) ---\nx86 output\nPassed: Native app bundle (Linux x86-64)\n";
+        let snapshot = parse(log, "passed", Some("app-bundle-amd64"));
+        assert_eq!(
+            snapshot.jobs.iter().map(|job| (job.id, job.status)).collect::<Vec<_>>(),
+            vec![("app-bundle-arm64", "passed"), ("app-bundle-amd64", "passed")]
+        );
+        assert_eq!(snapshot.output.unwrap().text, "x86 output\n");
+    }
 
     #[test]
     fn separates_job_output_and_tracks_result_changes() {

@@ -222,7 +222,7 @@ async fn promote_one(
         }
         (tag, notes)
     };
-    let cargo = if run.kind == "laravel_rust_library" {
+    let cargo = if let Some(artifact) = artifact {
         let index = cargo_registry::index_url(&laravel::config().app.url, repository.organization_id);
         let entry = match cargo_registry::read_index_entry(
             registry::blob_path(root, &artifact.digest)?,
@@ -257,7 +257,7 @@ async fn promote_one(
                 "This Cargo package version is already reserved and cannot be overwritten.".into(),
             ));
         }
-        Some((package, entry))
+        Some((package, entry, artifact))
     } else {
         None
     };
@@ -321,8 +321,8 @@ async fn promote_one(
             repository_id: repository.id, tag_name: &planned.tag_name, tag_object_sha: commit,
             commit_sha: commit, title: &planned.tag_name, notes: &planned.notes, documentation: docs,
         }).await?;
-        if let Some((package, entry)) = &cargo {
-            cargo_registry::publish(package, release.id, &artifact, entry).await?;
+        if let Some((package, entry, artifact)) = &cargo {
+            cargo_registry::publish(package, release.id, artifact, entry).await?;
         }
         update!(PipelinePromotion::query().filter(PipelinePromotion::id.eq(planned.id)) { release_id: Some(release.id) }).await?;
         Ok(())
@@ -355,18 +355,25 @@ async fn previous_version(repo: u64, bare: &Path, base: &str) -> laravel::Result
     Ok(None)
 }
 
-async fn verify_candidate(root: &Path, run: &PipelineRun) -> laravel::Result<PipelineArtifact> {
+async fn verify_candidate(root: &Path, run: &PipelineRun) -> laravel::Result<Option<PipelineArtifact>> {
     let artifacts = PipelineArtifact::query()
         .filter(PipelineArtifact::run_id.eq(run.id))
         .get()
         .await?;
-    for (role, _) in registry::REQUIRED_OUTPUTS.into_iter().chain(registry::SIGNED_OUTPUTS) {
+    for (role, _) in registry::required_outputs(&run.kind).chain(registry::SIGNED_OUTPUTS) {
         if !artifacts.iter().any(|artifact| artifact.role == role) {
             return Err(laravel::Error::msg("Required pipeline evidence is missing"));
         }
     }
     for artifact in &artifacts {
         registry::verify(root, &artifact.digest, artifact.byte_count).await?;
+        if let Some(arch) = registry::package_architecture(&artifact.role)
+            && registry::bundle_architecture(registry::blob_path(root, &artifact.digest)?).await? != Some(arch)
+        {
+            return Err(laravel::Error::msg(
+                "Application bundle does not match its signed architecture role",
+            ));
+        }
     }
     let address = |role: &str| {
         registry::blob_path(
@@ -407,8 +414,7 @@ async fn verify_candidate(root: &Path, run: &PipelineRun) -> laravel::Result<Pip
     }
     Ok(artifacts
         .into_iter()
-        .find(|artifact| artifact.role == "package")
-        .expect("required package"))
+        .find(|artifact| artifact.role == "package" && run.kind == "laravel_rust_library"))
 }
 
 fn release_notes(log: &str) -> Option<(Bump, String)> {

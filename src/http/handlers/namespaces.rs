@@ -4,8 +4,8 @@ use laravel::http::Method;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    branches, git_http, merge_requests, organization_members, organizations, pipelines, projects, releases,
-    repositories, sessions,
+    branches, git_http, merge_requests, organization_members, organizations, pipelines, project_targets, projects,
+    release_deployments, releases, repositories, sessions,
 };
 use crate::models::{Organization, Project, Repository, User};
 
@@ -162,6 +162,11 @@ async fn dispatch_project(
         (Method::GET | Method::HEAD, Some("settings")) => {
             Ok(projects::edit(actor, organization, project).await?.into_response())
         }
+        (Method::GET | Method::HEAD, Some("deployment-targets")) => {
+            Ok(project_targets::index(actor, organization, project)
+                .await?
+                .into_response())
+        }
         (Method::PATCH, None | Some("settings")) => {
             let form = request.validate().await?;
             Ok(projects::update(actor, organization, project, form)
@@ -306,6 +311,16 @@ async fn dispatch_repository(
             .await?
             .into_response()),
         (Method::POST, Some("releases")) => Ok(releases::store(actor, repository, request).await?.into_response()),
+        (Method::POST, Some(act)) if act.starts_with("releases/") && act.ends_with("/deployments") => {
+            let id = act
+                .strip_prefix("releases/")
+                .and_then(|tail| tail.strip_suffix("/deployments"))
+                .and_then(|id| id.parse().ok())
+                .or_abort(404)?;
+            Ok(release_deployments::store(actor, repository, id, request)
+                .await?
+                .into_response())
+        }
         (Method::GET | Method::HEAD, Some(act)) if act.starts_with("releases/") => {
             let id = act
                 .strip_prefix("releases/")
