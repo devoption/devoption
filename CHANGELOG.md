@@ -7,6 +7,12 @@ Entries describe implemented changes, not the roadmap.
 
 ### Fixed
 
+- Update Wasmtime, WASI and WASI-HTTP to 51.0.1 for the December 4, 2026
+  RustSec advisories, adapting the runtime worker to the upstream
+  forbidden-header filter API and refreshing the cluster adapter's pinned
+  broker digest
+  ([#482](https://github.com/devoption/devoption/issues/482)).
+
 - Update affected workspace dependencies, including Wasmtime 49.0.7, and add
   required RustSec auditing with explicit dated SAML dependency exceptions
   ([#473](https://github.com/devoption/devoption/issues/473)).

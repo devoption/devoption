@@ -47,6 +47,32 @@ broker digest; install the matching pair together, since mixed versions are refu
 This is a source dependency update, not evidence of an installed-server upgrade or deployment. No ctutils advisory
 matched this database/lockfile pair.
 
+## Review on 2026-12-04
+
+Issue [#482](https://github.com/devoption/devoption/issues/482) was checked
+against RustSec database commit
+`7720381ba9643c278c87f0a39c94c5e129d1522d` and workspace source `4fa422c`.
+Seventeen advisories published that day against Wasmtime and WASI-HTTP 49.0.7
+(RUSTSEC-2026-0629, -0631 through -0643 and -0646 through -0648), including
+two critical Cranelift issues (RUSTSEC-2026-0634, RUSTSEC-2026-0637), fail
+the required audit on branches cut from current `main`.
+
+| Dependency | Previous → selected | Advisory IDs |
+| --- | --- | --- |
+| Wasmtime, WASI and WASI-HTTP | 49.0.7 → 51.0.1 together | RUSTSEC-2026-0629, -0631 through -0643, -0646 through -0648 |
+
+Patched releases exist on the 50.x (`>=50.0.4`) and 51.x (`>=51.0.1`) lines;
+51.0.1 is the newest stable. The bump crosses major versions but keeps the
+same feature set, the WASI 0.2.4 app contract and the guest binding pins. The
+runtime worker adapts to the upstream `ForbiddenHeaderFilter` API without
+changing its header policy. New local and managed-node release manifests
+record `wasmtime-51.0.1`; existing immutable manifests retain their recorded
+identity. The cluster adapter pins the updated broker digest; install the
+matching pair together, since mixed versions are refused. No new audit
+exceptions were added to [the audit configuration](../.cargo/audit.toml).
+This is a source dependency update, not evidence of an installed-server
+upgrade or deployment.
+
 ## Exceptions and follow-up
 
 Both exceptions were reviewed **2026-12-03** and must be reconsidered by

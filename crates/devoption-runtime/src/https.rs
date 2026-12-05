@@ -280,13 +280,15 @@ impl Hooks {
     }
 }
 impl WasiHttpHooks for Hooks {
-    fn is_forbidden_header(&mut self, name: &hyper::header::HeaderName) -> bool {
-        wasmtime_wasi_http::DEFAULT_FORBIDDEN_HEADERS.contains(name)
-            // receive() has already reduced Cookie to the bounded app session.
-            // This hook applies to incoming fields as well as guest-created
-            // fields. Grant::send independently refuses outgoing Cookie and all
-            // other headers outside its fixed integration allowlist.
-            || ["authorization", "proxy-authorization"].contains(&name.as_str())
+    fn forbidden_header_filter(&mut self) -> wasmtime_wasi_http::ForbiddenHeaderFilter {
+        Arc::new(|name| {
+            wasmtime_wasi_http::DEFAULT_FORBIDDEN_HEADERS.contains(name)
+                // receive() has already reduced Cookie to the bounded app session.
+                // This filter applies to incoming fields as well as guest-created
+                // fields. Grant::send independently refuses outgoing Cookie and all
+                // other headers outside its fixed integration allowlist.
+                || ["authorization", "proxy-authorization"].contains(&name.as_str())
+        })
     }
     fn send_request(
         &mut self,
@@ -333,8 +335,9 @@ mod tests {
     #[test]
     fn app_session_visibility_does_not_grant_outbound_credentials() {
         let mut hooks = Hooks::new(None);
-        assert!(!hooks.is_forbidden_header(&hyper::header::COOKIE));
-        assert!(hooks.is_forbidden_header(&hyper::header::AUTHORIZATION));
+        let filter = hooks.forbidden_header_filter();
+        assert!(!filter(&hyper::header::COOKIE));
+        assert!(filter(&hyper::header::AUTHORIZATION));
         let mut headers = hyper::HeaderMap::new();
         headers.insert("content-type", "application/json".parse().unwrap());
         headers.insert("idempotency-key", "fixture".parse().unwrap());
