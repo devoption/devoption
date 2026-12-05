@@ -5,7 +5,31 @@ Entries describe implemented changes, not the roadmap.
 
 ## [Unreleased]
 
+### Fixed
+
+- Update Wasmtime, WASI and WASI-HTTP to 51.0.1 for the December 4, 2026
+  RustSec advisories, adapting the runtime worker to the upstream
+  forbidden-header filter API and refreshing the cluster adapter's pinned
+  broker digest
+  ([#482](https://github.com/devoption/devoption/issues/482)).
+
 ## [0.1.0-preview.4] - 2026-12-04
+
+### Fixed
+
+- Update affected workspace dependencies, including Wasmtime 49.0.7, and add
+  required RustSec auditing with explicit dated SAML dependency exceptions
+  ([#473](https://github.com/devoption/devoption/issues/473)).
+
+- Validate node-reported hostnames and rebuild bounded cluster review records
+  before persistence, preventing malformed peer fields from exhausting the shared
+  controller catalog and stop reserve
+  ([#469](https://github.com/devoption/devoption/issues/469)).
+
+- Apply the existing SAML administrator role consistently to registry-backed
+  build preparation/approval and project retention, sharing project administrator
+  checks with registry publication and staging controls
+  ([#472](https://github.com/devoption/devoption/issues/472)).
 
 ### Added
 
