@@ -52,6 +52,16 @@ impl Role {
         self.slug == Self::ADMIN || self.permissions.contains(&permission)
     }
 
+    pub fn has_admin_permissions(&self) -> bool {
+        [
+            Permission::AccessAdmin,
+            Permission::ManageUsers,
+            Permission::ManageRoles,
+        ]
+        .into_iter()
+        .any(|permission| self.has_permission(permission))
+    }
+
     pub async fn find_by_slug(slug: &str) -> laravel::Result<Option<Self>> {
         Self::first_where(Self::slug.eq(slug)).await
     }

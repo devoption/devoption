@@ -25,6 +25,7 @@ export interface SharedProps {
     status: string | null;
     auth: {
         user: AuthUser | null;
+        impersonating: boolean;
     };
     admin: {
         pendingUsersCount: number | null;

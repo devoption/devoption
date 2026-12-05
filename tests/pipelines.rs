@@ -5,7 +5,7 @@ use app::models::{
     RepositoryRelease, User,
 };
 use app::support::{git, git_releases, pipelines};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use tokio::{fs, process::Command};
 
@@ -23,8 +23,38 @@ async fn signed_fixture(root: &Path, run: &PipelineRun, fixture_key: &Path) -> l
     let dir = root.join(format!("fixture-{}", run.id));
     fs::create_dir(&dir).await?;
     let mut blobs = Vec::new();
+    let library = if run.kind == "laravel_rust_library" {
+        let package_dir = dir.join("library");
+        fs::create_dir_all(package_dir.join("src")).await?;
+        fs::write(
+            package_dir.join("Cargo.toml"),
+            "[package]\nname = \"sample-lib\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .await?;
+        fs::write(package_dir.join("src/lib.rs"), "pub fn value() -> u8 { 42 }").await?;
+        let target = package_dir.join("target");
+        exec(
+            &package_dir,
+            "cargo",
+            &[
+                "package",
+                "--offline",
+                "--allow-dirty",
+                "--target-dir",
+                target.to_str().unwrap(),
+            ],
+        )
+        .await;
+        Some(target.join("package/sample-lib-0.1.0.crate"))
+    } else {
+        None
+    };
     for (role, file) in pipelines::registry::REQUIRED_OUTPUTS {
-        fs::write(dir.join(file), format!("test fixture {role} for {}", run.kind)).await?;
+        if let Some(package) = library.as_ref().filter(|_| role == "package") {
+            fs::copy(package, dir.join(file)).await?;
+        } else {
+            fs::write(dir.join(file), format!("test fixture {role} for {}", run.kind)).await?;
+        }
         blobs.push(pipelines::registry::store(root, &dir.join(file), role, file).await?);
     }
     let digest = blobs.iter().find(|blob| blob.role == "package").unwrap().digest.clone();
@@ -192,7 +222,32 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
         assert_eq!(run.kind, kind);
         assert_eq!(run.image, image);
         assert_eq!(run.status, "queued");
+        let progress_url = format!("{base}/pipelines/{}/progress?job=rust-tests", run.id);
+        app.get(&progress_url).acting_as(&outsider).await.assert_not_found();
+        app.get(format!("{base}/pipelines/0/progress"))
+            .acting_as(&owner)
+            .await
+            .assert_not_found();
+        app.get(&progress_url)
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .assert_header("cache-control", "private, no-store")
+            .assert_json_path("selected.run.status", "queued")
+            .assert_json_path("selected.artifacts", json!([]))
+            .assert_json_path("progress.jobs", json!([]))
+            .assert_json_path("progress.output", json!(null));
+
         let digest = signed_fixture(&root, run, &fixture_key).await?;
+        let completed = app.get(&progress_url).acting_as(&owner).await;
+        completed.assert_ok().assert_json_path("selected.run.status", "passed");
+        assert!(
+            completed.json()["selected"]["artifacts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|artifact| artifact["role"] == "package" && artifact["digest"] == digest)
+        );
         let package =
             PipelineArtifact::first_where(PipelineArtifact::run_id.eq(run.id) & PipelineArtifact::role.eq("package"))
                 .await?
@@ -203,7 +258,9 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
             .assert_ok()
             .assert_inertia()
             .component("repositories/Artifacts")
-            .equals("artifacts.0.promoted", false);
+            .equals("released", json!([]))
+            .equals("testing.0.runId", run.id)
+            .equals("testing.0.artifacts.0.digest", &digest);
         app.get(format!("{base}/artifacts/{}", package.id))
             .acting_as(&outsider)
             .await
@@ -227,6 +284,14 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
             pipelines::promote(&repo, &template, &root, "v0.1.0").await?;
             assert!(git_releases::resolve_tag(repo.storage_key, "v0.1.0").await?.is_none());
             fs::write(&address, &before).await?;
+        }
+        if kind == "laravel_rust_library" {
+            pipelines::promote(&repo, &template, &root, "v0.2.0").await?;
+            assert!(git_releases::resolve_tag(repo.storage_key, "v0.2.0").await?.is_none());
+            let cursor = PipelineReleaseCursor::first_where(PipelineReleaseCursor::repository_id.eq(repo.id))
+                .await?
+                .unwrap();
+            assert!(cursor.blocked_reason.unwrap().contains("this release requires v0.2.0"));
         }
         pipelines::promote(&repo, &template, &root, "v0.1.0").await?;
         pipelines::promote(&repo, &template, &root, "v0.1.0").await?;
@@ -269,7 +334,18 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
             .await
             .assert_ok()
             .assert_inertia()
-            .equals("artifacts.0.promoted", true);
+            .equals("released.0.tag", "v0.1.0")
+            .equals("released.0.artifacts.0.digest", &digest)
+            .equals("released.0.artifacts.1.filename", "sbom.cdx.json")
+            .equals("testing", json!([]));
+
+        if kind == "laravel_rust_library" {
+            let version = app::models::CargoVersion::first_where(app::models::CargoVersion::release_id.eq(release.id))
+                .await?
+                .expect("released crate indexed");
+            assert_eq!(version.version, "0.1.0");
+            assert_eq!(version.index_entry.0["cksum"], digest);
+        }
 
         fs::write(clone.join("payload.txt"), "different source that was not tested\n").await?;
         exec(&clone, "git", &["commit", "-am", "fix: change the merged source"]).await;
@@ -288,6 +364,43 @@ async fn typed_pipelines_preserve_signed_bytes_and_block_untested_or_tampered_pr
                 .await?,
             1
         );
+        if kind == "laravel_rust_app" {
+            for ordinal in 1..=10 {
+                let sha = format!("{ordinal:040x}");
+                let tag = format!("v0.1.{ordinal}");
+                let older_version = create!(RepositoryRelease {
+                    repository_id: repo.id,
+                    tag_name: &tag,
+                    tag_object_sha: &sha,
+                    commit_sha: &sha,
+                    title: &tag,
+                })
+                .await?;
+                create!(PipelinePromotion {
+                    repository_id: repo.id,
+                    run_id: run.id,
+                    release_id: Some(older_version.id),
+                    commit_sha: &sha,
+                    tag_name: &tag,
+                    notes: "Fixture version",
+                })
+                .await?;
+            }
+            let response = app.get(format!("{base}/artifacts")).acting_as(&owner).await;
+            let page = response.assert_ok().assert_inertia();
+            page.equals("released.0.tag", "v0.1.10")
+                .equals("released.9.tag", "v0.1.1");
+            let cursor = page.prop("olderRelease").unwrap().as_u64().unwrap();
+            app.get(format!("{base}/artifacts?before_release={cursor}"))
+                .acting_as(&owner)
+                .await
+                .assert_ok()
+                .assert_inertia()
+                .equals("released.0.tag", "v0.1.0")
+                .equals("released.0.artifacts.0.digest", &digest)
+                .equals("released.0.artifacts.1.filename", "sbom.cdx.json")
+                .equals("olderRelease", json!(null));
+        }
         git::delete_bare_repo(repo.storage_key).await?;
     }
     fs::remove_dir_all(root).await?;

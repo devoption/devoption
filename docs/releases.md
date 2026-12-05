@@ -26,7 +26,7 @@ Choose the starting version explicitly when enabling automation for a repository
 
 The [internal artifact registry](pipelines.md) now links pipeline outputs to releases by digest. The rest of this section describes future imports, multi-artifact roles, and deployments.
 
-The release is independent of how an artifact is built. The first attachment workflow should select an existing artifact from a configured registry, including one built elsewhere. A future pipeline would use the same attachment operation after registering its output. Don't add an artifact uploader or stub registry to this slice.
+The release is independent of how an artifact is built. Pipeline promotion attaches the verified output from the internal registry today. Manually attaching an externally built artifact, assigning multiple artifact roles, and deploying the result are not implemented.
 
 - **Identity.** Store an attachment from the release ID to an artifact record with a registry identity, repository and immutable digest. Use a named slot such as `web` or `worker` and record the kind, media type, platform and size when available. Versions and image tags are display metadata, not deployable identifiers. The registry owns the blobs and manifests. The release owns its attachment history.
 - **Verification.** Resolve and verify the digest at the registry and enforce the actor's attach and artifact access permissions. Where provenance is available, verify that it identifies the same repository and commit as the release. Show what is verified, missing, or mismatched. Keep SBOMs and scan results scoped to artifact digests so a new report does not change the artifact.
@@ -39,6 +39,6 @@ Publishing the source release and making it eligible for deployment are separate
 
 Automatic releases save release notes from the Conventional Commits used for versioning, with commit IDs and breaking-change annotations. A merge wrapper is not listed again when its individual changes are listed. Grouping by change type and rich source links remain improvements.
 
-When project management is integrated, include work items explicitly linked to the shipped commits or merged changes. Use the same Git range as the release notes. For the first release or a divergent branch, show the chosen baseline rather than assuming that the latest release by date is its ancestor.
+Ideas are available, but releases do not yet include Idea or task references. A future integration should include only work items explicitly linked to the shipped commits or merged changes. Use the same Git range as the release notes. For the first release or a divergent branch, show the chosen baseline rather than assuming that the latest release by date is its ancestor.
 
 Deduplicate by stable change and work-item IDs. Snapshot the release-visible titles, summaries, and references so later tracker edits cannot rewrite the historical changelog. Keep privileged metadata and internal comments out, and enforce access when following back-links. The optional human-written note can add context or an announcement, but the shipped-change list should be generated without a second round of data entry. When no linked work items exist, show the available change evidence and make the missing links apparent.

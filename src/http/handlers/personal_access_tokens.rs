@@ -11,6 +11,7 @@ pub const NEW_TOKEN_FLASH_KEY: &str = "personal_access_token_plaintext";
 #[serde(rename_all = "snake_case")]
 pub enum TokenAccessLevel {
     Read,
+    CargoRead,
     #[default]
     Write,
 }
@@ -32,6 +33,7 @@ pub async fn store(
     Valid(form): Valid<StorePersonalAccessToken>,
 ) -> laravel::Result<Redirect> {
     let scopes = match form.access {
+        TokenAccessLevel::CargoRead => vec![TokenScope::CargoRead],
         TokenAccessLevel::Read => vec![TokenScope::GitRead],
         TokenAccessLevel::Write => vec![TokenScope::GitRead, TokenScope::GitWrite],
     };

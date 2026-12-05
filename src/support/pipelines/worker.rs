@@ -6,18 +6,17 @@ use laravel::db;
 use laravel::model::update;
 use serde::Serialize;
 use tokio::fs;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::time::timeout;
 
 use crate::models::{PipelineArtifact, PipelineRun, PipelineTemplate, Repository};
 use crate::support::git;
 
-use super::{registry, valid_image};
+use super::{progress, registry, valid_image};
 
 const RUNNER: &str = include_str!("runner.sh");
 const MAX_SOURCE_BYTES: u64 = 256 * 1024 * 1024;
-const MAX_LOG_BYTES: u64 = 8 * 1024 * 1024;
 
 pub struct Settings {
     pub root: PathBuf,
@@ -82,7 +81,21 @@ pub async fn work(settings: &Settings) -> laravel::Result<bool> {
     else {
         return Ok(false);
     };
-    let claimed = update!(PipelineRun::query().filter(PipelineRun::id.eq(run.id) & PipelineRun::status.eq("queued")) { status: "running", message: None::<String> }).await? == 1;
+    let log = progress::live_path(&settings.root, run.repository_id, run.id);
+    fs::create_dir_all(log.parent().expect("live log directory")).await?;
+    match fs::remove_file(&log).await {
+        Ok(()) => (),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+        Err(error) => return Err(error.into()),
+    }
+    let claimed = db::transaction(async |_| {
+        let claimed = update!(PipelineRun::query().filter(PipelineRun::id.eq(run.id) & PipelineRun::status.eq("queued")) { status: "running", message: None::<String> }).await? == 1;
+        // A failed run can be retried with the same ID. Don't expose old logs if this attempt stops.
+        if claimed {
+            PipelineArtifact::query().filter(PipelineArtifact::run_id.eq(run.id)).delete().await?;
+        }
+        Ok(claimed)
+    }).await?;
     if !claimed {
         return Ok(true);
     }
@@ -90,25 +103,29 @@ pub async fn work(settings: &Settings) -> laravel::Result<bool> {
     fs::create_dir_all(&dir).await?;
     dir.push(laravel::str::uuid7().to_string());
     fs::create_dir(&dir).await?;
-    let result = execute(settings, &run, &dir).await;
+    let result = execute(settings, &run, &dir, &log).await;
     let (blobs, message) = match result {
         Ok(outcome) => outcome,
         Err(error) => {
             tracing::warn!(pipeline_run = run.id, %error, "Pipeline execution failed");
+            let evidence = registry::store(&settings.root, &log, "log", "worker.log").await.ok();
             (
-                Vec::new(),
+                evidence.into_iter().collect(),
                 Some("The worker could not complete this run. See the worker log.".to_owned()),
             )
         }
     };
+    let archived = blobs.iter().any(|blob| blob.role == "log");
     let _ = fs::remove_dir_all(&dir).await;
     db::transaction(async |_| {
-        PipelineArtifact::query().filter(PipelineArtifact::run_id.eq(run.id)).delete().await?;
         registry::register(&run, blobs).await?;
         let status = if message.is_none() { "passed" } else { "failed" };
         update!(PipelineRun::query().filter(PipelineRun::id.eq(run.id) & PipelineRun::status.eq("running")) { status, message }).await?;
         Ok(())
     }).await?;
+    if archived {
+        let _ = fs::remove_file(log).await;
+    }
     Ok(true)
 }
 
@@ -116,6 +133,7 @@ async fn execute(
     settings: &Settings,
     run: &PipelineRun,
     dir: &Path,
+    log: &Path,
 ) -> laravel::Result<(Vec<registry::Blob>, Option<String>)> {
     let template = PipelineTemplate::first_where(PipelineTemplate::kind.eq(&run.kind)).await?;
     if !template.is_some_and(|template| {
@@ -138,15 +156,14 @@ async fn execute(
     fs::write(&runner, RUNNER).await?;
     let outputs = dir.join("output");
     fs::create_dir(&outputs).await?;
-    let log = dir.join("worker.log");
-    let status = container(run, dir, &archive, &runner, &outputs, &log).await;
+    let status = container(run, dir, &archive, &runner, &outputs, log).await;
     let mut blobs = Vec::new();
     let success = match status {
         Ok(success) => success,
         Err(error) => {
             tracing::warn!(pipeline_run = run.id, %error, "Pipeline container failed");
-            if fs::symlink_metadata(&log).await.is_ok() {
-                blobs.push(registry::store(&settings.root, &log, "log", "worker.log").await?);
+            if fs::symlink_metadata(log).await.is_ok() {
+                blobs.push(registry::store(&settings.root, log, "log", "worker.log").await?);
             }
             return Ok((
                 blobs,
@@ -168,8 +185,8 @@ async fn execute(
             blobs.push(registry::store(&settings.root, &outputs.join(path), role, filename).await?);
         }
     }
-    if fs::symlink_metadata(&log).await.is_ok() {
-        blobs.push(registry::store(&settings.root, &log, "log", "worker.log").await?);
+    if fs::symlink_metadata(log).await.is_ok() {
+        blobs.push(registry::store(&settings.root, log, "log", "worker.log").await?);
     }
     if !success {
         return Ok((
@@ -278,8 +295,9 @@ async fn container(
     let stdout = child.stdout.take().expect("Container stdout is piped");
     let result = timeout(Duration::from_secs(run.timeout_seconds as u64), async {
         let mut out = fs::File::create(log).await?;
-        let mut tracked = stdout.take(MAX_LOG_BYTES);
+        let mut tracked = stdout.take(progress::MAX_LOG_BYTES);
         tokio::io::copy(&mut tracked, &mut out).await?;
+        out.flush().await?;
         let mut rest = tracked.into_inner();
         tokio::io::copy(&mut rest, &mut tokio::io::sink()).await?;
         Ok::<_, laravel::Error>(child.wait().await?.success())

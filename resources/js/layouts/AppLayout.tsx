@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { DevOptionLogo } from '../components/DevOptionLogo';
+import { ImpersonationBanner } from '../components/ImpersonationBanner';
 import { UserMenu } from '../components/UserMenu';
 import type { SharedProps } from '../types';
 
@@ -21,6 +22,7 @@ interface Props {
 export function AppLayout({ title, description, breadcrumbs, actions, children }: Props) {
     const page = usePage<SharedProps>();
     const user = page.props.auth.user;
+    const impersonating = page.props.auth.impersonating;
     const pendingUsersCount = page.props.admin?.pendingUsersCount ?? 0;
     const flashToast = typeof page.flash.toast === 'string' ? page.flash.toast : null;
     const [dismissedToast, setDismissedToast] = useState<string | null>(null);
@@ -36,14 +38,28 @@ export function AppLayout({ title, description, breadcrumbs, actions, children }
         <div className="min-h-screen bg-canvas text-ink">
             <header className="sticky top-0 z-40 bg-subtle/95 backdrop-blur-xs">
                 <div className="flex h-18 w-full items-center justify-between px-6 lg:px-8">
-                    <Link href="/dashboard" className="inline-flex items-center text-ink">
-                        <DevOptionLogo className="h-7 w-auto" />
-                    </Link>
+                    <div className="flex min-w-0 items-center gap-3 sm:gap-6">
+                        <Link href="/dashboard" className="inline-flex shrink-0 items-center text-ink">
+                            <DevOptionLogo className="h-7 w-auto" />
+                        </Link>
+                        {user && (
+                            <Link
+                                href="/ideas"
+                                aria-current={page.url.startsWith('/ideas') ? 'page' : undefined}
+                                className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted transition hover:bg-ink/10 hover:text-ink aria-[current=page]:bg-surface aria-[current=page]:text-ink"
+                            >
+                                Ideas
+                            </Link>
+                        )}
+                    </div>
 
                     <div className="flex items-center gap-3">
-                        {user && <UserMenu user={user} pendingUsersCount={pendingUsersCount} />}
+                        {user && (
+                            <UserMenu user={user} pendingUsersCount={pendingUsersCount} impersonating={impersonating} />
+                        )}
                     </div>
                 </div>
+                {user && impersonating && <ImpersonationBanner name={user.name} />}
             </header>
 
             {hasPageHeader && (

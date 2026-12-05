@@ -1,14 +1,22 @@
-use std::path::{Path, PathBuf};
+pub mod branches;
+
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 
 use laravel::config::app::Environment;
 use laravel::str::{self, Uuid};
 use serde::Serialize;
-use tokio::fs;
-use tokio::process::Command;
+use tokio::{fs, io::AsyncReadExt, process::Command, time::timeout};
 
 use crate::models::RepositoryKind;
 
 const MAX_BLOB_BYTES: usize = 512 * 1024;
+const MAX_DIFF_BYTES: usize = 256 * 1024;
+const MAX_DIFF_LINES: usize = 6000;
+const GIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +57,37 @@ pub struct CommitInfo {
     pub author_name: String,
     pub author_email: String,
     pub committed_at: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitDiff {
+    #[serde(flatten)]
+    info: CommitInfo,
+    parents: Vec<String>,
+    #[serde(flatten)]
+    preview: PatchPreview,
+}
+
+#[derive(Serialize)]
+pub struct PatchPreview {
+    patch: String,
+    truncated: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchComparison {
+    pub base_sha: String,
+    pub source_sha: String,
+    pub target_sha: String,
+}
+
+pub enum CompareBranches {
+    Ready(BranchComparison),
+    MissingSource,
+    MissingTarget,
+    Unrelated,
 }
 
 pub fn repositories_root() -> PathBuf {
@@ -379,6 +418,206 @@ pub async fn list_commits(storage_key: Uuid, git_ref: &str, limit: usize) -> lar
     }
 
     Ok(commits)
+}
+
+pub async fn read_commit_diff(storage_key: Uuid, sha: &str) -> laravel::Result<Option<CommitDiff>> {
+    if !is_object_id(sha) {
+        return Ok(None);
+    }
+
+    let path = bare_repo_path(storage_key);
+    if !path.is_dir() {
+        return Ok(None);
+    }
+
+    let Some(metadata) = run_bounded(
+        &path,
+        &[
+            "show",
+            "--no-patch",
+            "--format=format:%H%x00%h%x00%P%x00%an%x00%ae%x00%cI%x00%s",
+            sha,
+            "--",
+        ],
+        64 * 1024,
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    let decoded = String::from_utf8_lossy(&metadata.bytes);
+    let mut parts = decoded.splitn(7, '\0');
+    let (Some(hash), Some(short), Some(parents), Some(author), Some(email), Some(date), Some(subject)) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return Ok(None);
+    };
+    if hash != sha {
+        return Ok(None);
+    }
+
+    // Don't expose dangling objects or objects reachable only through internal refs.
+    let refs = run_bounded(
+        &path,
+        &[
+            "for-each-ref",
+            "--count=1",
+            "--format=%(refname)",
+            &format!("--contains={sha}"),
+            "refs/heads",
+            "refs/tags",
+        ],
+        1024,
+    )
+    .await?;
+    if !refs.is_some_and(|refs| !refs.bytes.is_empty()) {
+        return Ok(None);
+    }
+
+    let parents: Vec<String> = parents.split_ascii_whitespace().map(str::to_owned).collect();
+    let preview = read_patch(&path, parents.first().map(String::as_str), sha).await?;
+    Ok(Some(CommitDiff {
+        info: CommitInfo {
+            sha: hash.to_owned(),
+            short_sha: short.to_owned(),
+            author_name: author.to_owned(),
+            author_email: email.to_owned(),
+            committed_at: date.to_owned(),
+            subject: subject.to_owned(),
+        },
+        parents,
+        preview,
+    }))
+}
+
+pub async fn compare_branches(storage_key: Uuid, source: &str, target: &str) -> laravel::Result<CompareBranches> {
+    let path = bare_repo_path(storage_key);
+    let Some(source_sha) = resolve_branch(&path, source).await? else {
+        return Ok(CompareBranches::MissingSource);
+    };
+    let Some(target_sha) = resolve_branch(&path, target).await? else {
+        return Ok(CompareBranches::MissingTarget);
+    };
+    let Some(base_sha) = read_object_id(&path, &["merge-base", &target_sha, &source_sha]).await? else {
+        return Ok(CompareBranches::Unrelated);
+    };
+    Ok(CompareBranches::Ready(BranchComparison {
+        base_sha,
+        source_sha,
+        target_sha,
+    }))
+}
+
+pub async fn read_branch_patch(storage_key: Uuid, comparison: &BranchComparison) -> laravel::Result<PatchPreview> {
+    read_patch(
+        &bare_repo_path(storage_key),
+        Some(&comparison.base_sha),
+        &comparison.source_sha,
+    )
+    .await
+}
+
+async fn resolve_branch(path: &Path, branch: &str) -> laravel::Result<Option<String>> {
+    if !is_valid_branch_name(branch) || !path.is_dir() {
+        return Ok(None);
+    }
+    read_object_id(
+        path,
+        &["show-ref", "--verify", "--hash", "--", &format!("refs/heads/{branch}")],
+    )
+    .await
+}
+
+async fn read_object_id(path: &Path, args: &[&str]) -> laravel::Result<Option<String>> {
+    let Some(output) = run_bounded(path, args, 1024).await? else {
+        return Ok(None);
+    };
+    let oid = std::str::from_utf8(&output.bytes).unwrap_or_default().trim_end();
+    Ok(is_object_id(oid).then(|| oid.to_owned()))
+}
+
+fn is_object_id(value: &str) -> bool {
+    matches!(value.len(), 40 | 64) && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+async fn read_patch(path: &Path, base: Option<&str>, head: &str) -> laravel::Result<PatchPreview> {
+    let mut args = vec![
+        "diff-tree",
+        "--root",
+        "--patch",
+        "--no-commit-id",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "-r",
+    ];
+    args.extend(base);
+    args.extend([head, "--"]);
+    let mut patch = run_bounded(path, &args, MAX_DIFF_BYTES)
+        .await?
+        .ok_or_else(|| laravel::Error::msg("Could not read the Git diff."))?;
+    if let Some((end, _)) = patch
+        .bytes
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| **b == b'\n')
+        .nth(MAX_DIFF_LINES - 1)
+        && end + 1 < patch.bytes.len()
+    {
+        patch.bytes.truncate(end + 1);
+        patch.truncated = true;
+    }
+    Ok(PatchPreview {
+        patch: String::from_utf8_lossy(&patch.bytes).into_owned(),
+        truncated: patch.truncated,
+    })
+}
+
+pub(super) struct GitOutput {
+    pub bytes: Vec<u8>,
+    pub truncated: bool,
+}
+
+pub(super) async fn run_bounded(path: &Path, args: &[&str], max_bytes: usize) -> laravel::Result<Option<GitOutput>> {
+    let mut child = Command::new("git")
+        .args(["--no-replace-objects", "-c", "core.hooksPath=/dev/null"])
+        .args(args)
+        .current_dir(path)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| laravel::Error::msg("Git output is unavailable."))?;
+    timeout(GIT_TIMEOUT, async {
+        let mut bytes = Vec::new();
+        stdout.take(max_bytes as u64 + 1).read_to_end(&mut bytes).await?;
+        if bytes.len() > max_bytes {
+            bytes.truncate(max_bytes);
+            child.kill().await?;
+            return Ok(Some(GitOutput { bytes, truncated: true }));
+        }
+        let status = child.wait().await?;
+        Ok(status.success().then_some(GitOutput {
+            bytes,
+            truncated: false,
+        }))
+    })
+    .await
+    .map_err(|_| laravel::Error::msg("Git command timed out."))?
 }
 
 async fn write_starter_files(

@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::models::{Permission, Role, User};
+use crate::support::impersonation::{SESSION_KEY, SupportSession};
 
 #[derive(Serialize)]
 struct AuthRole {
@@ -90,6 +91,11 @@ pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let impersonating = request
+            .session()
+            .ok()
+            .and_then(|session| session.get::<SupportSession>(SESSION_KEY))
+            .is_some();
         let user = match request.user::<User>().await? {
             Some(user) => Some(AuthUser::from_user(user).await?),
             None => None,
@@ -104,7 +110,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(props! {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
-            auth => json!({ "user": user }),
+            auth => json!({ "user": user, "impersonating": impersonating }),
             admin => json!({ "pendingUsersCount": pending_users_count }),
         })
     }

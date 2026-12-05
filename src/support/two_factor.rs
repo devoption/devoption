@@ -5,6 +5,12 @@ use serde::{Deserialize, Serialize};
 use totp_rs::{Builder, Secret, Totp};
 
 pub const CHALLENGE_SESSION_KEY: &str = "two_factor.challenge";
+pub const VERIFIED_SESSION_KEY: &str = "two_factor.verified";
+
+pub fn mark_verified(session: &Session, user_id: u64, confirmed_at: laravel::time::Timestamp) {
+    session.put(VERIFIED_SESSION_KEY, (user_id, confirmed_at.as_second()));
+}
+
 pub const RECOVERY_CODES_FLASH_KEY: &str = "two_factor_recovery_codes";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

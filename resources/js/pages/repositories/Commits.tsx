@@ -91,12 +91,15 @@ export default function RepositoryCommits({ repository, branches, currentRef, co
                     ) : (
                         <div className="divide-y divide-line">
                             {commits.map((commit) => (
-                                <div
+                                <Link
                                     key={commit.sha}
-                                    className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+                                    href={`/${repository.fullPath}/-/commit/${commit.sha}`}
+                                    className="group flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
                                 >
                                     <div className="min-w-0">
-                                        <p className="text-sm font-medium text-ink">{commit.subject}</p>
+                                        <p className="text-sm font-medium wrap-anywhere text-ink group-hover:text-brand">
+                                            {commit.subject || 'No commit message'}
+                                        </p>
                                         <p className="mt-1 text-xs text-muted">
                                             <span className="font-medium text-ink">{commit.authorName}</span> (
                                             {commit.authorEmail}) · {formatAdminDate(commit.committedAt)}
@@ -106,7 +109,7 @@ export default function RepositoryCommits({ repository, branches, currentRef, co
                                     <span className="shrink-0 rounded-lg bg-canvas px-2.5 py-1 font-mono text-xs text-ink">
                                         {commit.shortSha}
                                     </span>
-                                </div>
+                                </Link>
                             ))}
                         </div>
                     )}

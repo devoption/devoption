@@ -1,5 +1,7 @@
+pub mod progress;
 mod promotion;
 pub mod registry;
+pub mod reports;
 mod worker;
 
 use std::path::{Path, PathBuf};
@@ -32,6 +34,10 @@ pub fn valid_image(value: &str) -> bool {
 }
 
 pub fn root() -> PathBuf {
+    if laravel::config().app.env == laravel::config::app::Environment::Testing {
+        return std::env::temp_dir().join(format!("devoption-test-pipelines-{}", std::process::id()));
+    }
+
     std::env::var_os("DEVOPTION_PIPELINE_STORAGE")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("storage/pipelines"))

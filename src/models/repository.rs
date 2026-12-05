@@ -138,6 +138,10 @@ impl RepositoryPolicy {
         OrganizationPolicy::view(user, &organization).await
     }
 
+    pub async fn push(user: &User, repository: &Repository) -> laravel::Result<Access> {
+        Self::view(user, repository).await
+    }
+
     pub async fn update(user: &User, repository: &Repository) -> laravel::Result<Access> {
         let Some(organization) = Organization::find(repository.organization_id).await? else {
             return Ok(Access::deny_as_not_found());

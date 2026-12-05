@@ -5,7 +5,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 
 use crate::http::handlers::pending_approvals;
-use crate::models::User;
+use crate::models::{AuthenticationSetting, User};
 
 #[laravel::input(fills = User)]
 #[validate(anyone)]
@@ -21,11 +21,14 @@ pub struct Register {
     password: Password,
 }
 
-pub async fn create() -> Page {
-    inertia::render("auth/Register", ())
+pub async fn create() -> laravel::Result<Page> {
+    laravel::abort_unless(AuthenticationSetting::current().await?.registration_enabled, 404)?;
+    Ok(inertia::render("auth/Register", ()))
 }
 
-pub async fn store(auth: Auth<User>, Valid(form): Valid<Register>) -> laravel::Result<Redirect> {
+pub async fn store(auth: Auth<User>, request: Request) -> laravel::Result<Redirect> {
+    laravel::abort_unless(AuthenticationSetting::current().await?.registration_enabled, 404)?;
+    let form: Register = request.validate().await?;
     let user = create!(User { ..form }).await?;
 
     auth.login(&user).await?;

@@ -8,9 +8,10 @@ import { ThemeToggle } from './ThemeToggle';
 interface UserMenuProps {
     user: AuthUser;
     pendingUsersCount?: number;
+    impersonating?: boolean;
 }
 
-export function UserMenu({ user, pendingUsersCount = 0 }: UserMenuProps) {
+export function UserMenu({ user, pendingUsersCount = 0, impersonating = false }: UserMenuProps) {
     const [open, setOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -116,27 +117,29 @@ export function UserMenu({ user, pendingUsersCount = 0 }: UserMenuProps) {
                             </Link>
                         )}
 
-                        <Link
-                            href="/settings/profile"
-                            role="menuitem"
-                            onClick={() => setOpen(false)}
-                            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-ink transition hover:bg-ink/6"
-                        >
-                            <svg
-                                className="size-4 text-muted"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.75"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
+                        {!impersonating && (
+                            <Link
+                                href="/settings/profile"
+                                role="menuitem"
+                                onClick={() => setOpen(false)}
+                                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-ink transition hover:bg-ink/6"
                             >
-                                <circle cx="12" cy="8" r="4" />
-                                <path d="M20 21a8 8 0 0 0-16 0" />
-                            </svg>
-                            Profile Settings
-                        </Link>
+                                <svg
+                                    className="size-4 text-muted"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.75"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <circle cx="12" cy="8" r="4" />
+                                    <path d="M20 21a8 8 0 0 0-16 0" />
+                                </svg>
+                                Profile Settings
+                            </Link>
+                        )}
 
                         <div className="flex items-center justify-between px-2.5 py-2">
                             <span className="text-sm text-muted">Appearance</span>

@@ -5,7 +5,13 @@ import { DevOptionLogo } from '../../components/DevOptionLogo';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import type { SharedProps } from '../../types';
 
-export default function Login() {
+export default function Login({
+    registrationEnabled,
+    googleEnabled,
+}: {
+    registrationEnabled: boolean;
+    googleEnabled: boolean;
+}) {
     const { status } = usePage<SharedProps>().props;
     const { data, setData, post, processing, errors, reset } = useForm({
         email: '',
@@ -103,17 +109,27 @@ export default function Login() {
                             {processing ? 'Logging in...' : 'Log in'}
                         </button>
                     </form>
+                    {googleEnabled && (
+                        <a
+                            href="/login/google"
+                            className="mt-4 block rounded-lg bg-subtle px-4 py-2.5 text-center text-sm font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand"
+                        >
+                            Continue with Google
+                        </a>
+                    )}
                 </div>
 
-                <p className="mt-6 text-center text-sm text-muted">
-                    Don&apos;t have an account?{' '}
-                    <Link
-                        href="/register"
-                        className="font-medium text-brand underline decoration-brand/40 underline-offset-4 transition hover:decoration-brand"
-                    >
-                        Register
-                    </Link>
-                </p>
+                {registrationEnabled && (
+                    <p className="mt-6 text-center text-sm text-muted">
+                        Don&apos;t have an account?{' '}
+                        <Link
+                            href="/register"
+                            className="font-medium text-brand underline decoration-brand/40 underline-offset-4 transition hover:decoration-brand"
+                        >
+                            Register
+                        </Link>
+                    </p>
+                )}
             </div>
         </div>
     );

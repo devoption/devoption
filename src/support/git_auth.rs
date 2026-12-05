@@ -106,7 +106,12 @@ pub async fn authorize_git_access(
         return Ok(None);
     };
 
-    if !user.can(RepositoryPolicy::view, &repository).await? {
+    let allowed = if service.is_write() {
+        user.can(RepositoryPolicy::push, &repository).await?
+    } else {
+        user.can(RepositoryPolicy::view, &repository).await?
+    };
+    if !allowed {
         return Ok(None);
     }
 

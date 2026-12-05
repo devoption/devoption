@@ -19,6 +19,7 @@ pub async fn store(
     Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<ConfirmTwoFactor>,
 ) -> laravel::Result<Redirect> {
+    laravel::abort_unless(!user.has_two_factor_enabled(), 403)?;
     let Some(secret) = user.two_factor_secret.as_deref() else {
         invalid!(code => "Two-factor setup has not been started.");
     };
@@ -27,10 +28,13 @@ pub async fn store(
         invalid!(code => "The provided two-factor authentication code was invalid.");
     }
 
+    let confirmed_at = laravel::now().timestamp();
     update!(user {
-        two_factor_confirmed_at: laravel::now(),
+        two_factor_confirmed_at: confirmed_at,
     })
     .await?;
+
+    two_factor::mark_verified(&session, user.id, confirmed_at);
 
     if let Some(codes) = user.two_factor_recovery_codes.as_deref() {
         session.flash(two_factor::RECOVERY_CODES_FLASH_KEY, codes);

@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
-import Markdown from 'react-markdown';
 
+import { PipelineReports } from '../../components/PipelineReports';
+import { RepositoryMarkdown } from '../../components/RepositoryMarkdown';
 import { RepositoryNav } from '../../components/RepositoryNav';
 import { formatAdminDate } from '../../components/admin/types';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -18,9 +19,6 @@ interface PublishedRelease extends ReleaseSummary {
     documentation: Documentation | null;
     promoted: { runId: number; artifacts: { id: number; filename: string; digest: string }[] } | null;
 }
-
-const markdownClass =
-    'min-w-0 space-y-4 text-sm leading-7 wrap-anywhere text-ink [&_a]:font-medium [&_a]:text-brand [&_a]:underline [&_blockquote]:pl-4 [&_blockquote]:text-muted [&_code]:rounded [&_code]:bg-subtle [&_code]:px-1 [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_ol]:pl-6 [&_ul]:pl-6 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-subtle [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:px-0';
 
 function docPathForLink(href: string, currentPath: string): string | undefined {
     if (!href || href.startsWith('#')) return undefined;
@@ -44,36 +42,16 @@ function ReleaseMarkdown({
     releaseUrl: string;
 }) {
     return (
-        <div className={markdownClass}>
-            <Markdown
-                skipHtml
-                disallowedElements={['img']}
-                components={{
-                    a: ({ children, href = '' }) => {
-                        if (documentation) {
-                            const path = docPathForLink(href, documentation.selected.path);
-                            if (path && documentation.files.includes(path)) {
-                                return (
-                                    <Link href={`${releaseUrl}?doc=${encodeURIComponent(path)}#release-docs`}>
-                                        {children}
-                                    </Link>
-                                );
-                            }
-                        }
-                        if (/^https?:\/\//i.test(href)) {
-                            return (
-                                <a href={href} rel="noreferrer" target="_blank">
-                                    {children}
-                                </a>
-                            );
-                        }
-                        return <span>{children}</span>;
-                    },
-                }}
-            >
-                {text}
-            </Markdown>
-        </div>
+        <RepositoryMarkdown
+            text={text}
+            resolveLink={(href) => {
+                if (!documentation) return undefined;
+                const path = docPathForLink(href, documentation.selected.path);
+                return path && documentation.files.includes(path)
+                    ? `${releaseUrl}?doc=${encodeURIComponent(path)}#release-docs`
+                    : undefined;
+            }}
+        />
     );
 }
 
@@ -163,6 +141,15 @@ export default function RepositoryRelease({
                                 .
                             </p>
                         </div>
+                        <section aria-labelledby="release-reports" className="space-y-2">
+                            <h3 id="release-reports" className="text-sm font-semibold">
+                                Reports
+                            </h3>
+                            <PipelineReports
+                                key={release.promoted.runId}
+                                url={base + '/-/pipelines/' + release.promoted.runId + '/reports'}
+                            />
+                        </section>
                         <ul className="space-y-2">
                             {release.promoted.artifacts.map((artifact) => (
                                 <li

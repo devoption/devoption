@@ -106,30 +106,38 @@ export default function OrganizationShow({ organization, members, children, proj
             description={organization.description ?? `Namespace · /${organization.fullPath}`}
             breadcrumbs={breadcrumbs}
             actions={
-                organization.canManage ? (
-                    <>
-                        <Link
-                            href={`/${organization.fullPath}/-/projects/new`}
-                            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition hover:bg-brand-hover"
-                        >
-                            New project
-                        </Link>
-                        {organization.canCreateChild && (
+                <>
+                    <Link
+                        href={`/ideas?organization=${organization.id}`}
+                        className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
+                    >
+                        Ideas
+                    </Link>
+                    {organization.canManage ? (
+                        <>
                             <Link
-                                href={`/${organization.fullPath}/-/new`}
+                                href={`/${organization.fullPath}/-/projects/new`}
+                                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition hover:bg-brand-hover"
+                            >
+                                New project
+                            </Link>
+                            {organization.canCreateChild && (
+                                <Link
+                                    href={`/${organization.fullPath}/-/new`}
+                                    className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
+                                >
+                                    New sub-org
+                                </Link>
+                            )}
+                            <Link
+                                href={`/${organization.fullPath}/-/settings`}
                                 className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
                             >
-                                New sub-org
+                                Settings
                             </Link>
-                        )}
-                        <Link
-                            href={`/${organization.fullPath}/-/settings`}
-                            className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
-                        >
-                            Settings
-                        </Link>
-                    </>
-                ) : undefined
+                        </>
+                    ) : undefined}
+                </>
             }
         >
             <div className="space-y-8">

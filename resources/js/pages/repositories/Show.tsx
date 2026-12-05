@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { AppSelect } from '../../components/AppSelect';
+import { RepositoryMarkdown } from '../../components/RepositoryMarkdown';
 import { RepositoryNav } from '../../components/RepositoryNav';
 import { formatAdminDate } from '../../components/admin/types';
 import { AppLayout, type BreadcrumbItem } from '../../layouts/AppLayout';
@@ -30,6 +31,7 @@ interface RepositoryDetail {
     projectUrl: string;
     isSupportView: boolean;
     canManage: boolean;
+    canPush: boolean;
     canDelete: boolean;
     ancestors: AncestorLink[];
     createdAt: string;
@@ -122,6 +124,28 @@ export default function RepositoryShow({
 
     const pathSegments = currentPath ? currentPath.split('/') : [];
 
+    function readmeLink(href: string) {
+        if (!href || href.startsWith('#')) return undefined;
+        const origin = 'https://readme.invalid';
+        try {
+            const target = new URL(href, origin);
+            if (target.origin !== origin) return undefined;
+            const path = decodeURIComponent(target.pathname).replace(/^\/+|\/+$/g, '');
+            const segments = path ? path.split('/') : [];
+            if (segments.some((segment) => !segment || segment === '.' || segment === '..')) return undefined;
+            const kind =
+                !path ||
+                target.pathname.endsWith('/') ||
+                entries.some((entry) => entry.path === path && entry.kind === 'tree')
+                    ? 'tree'
+                    : 'blob';
+            const encodedPath = segments.map(encodeURIComponent).join('/');
+            return `/${repository.fullPath}/-/${kind}/${currentRef}${encodedPath ? '/' + encodedPath : ''}`;
+        } catch {
+            return undefined;
+        }
+    }
+
     function copyCloneUrl() {
         void navigator.clipboard?.writeText(activeCloneUrl);
         setCopiedClone(true);
@@ -161,6 +185,14 @@ export default function RepositoryShow({
                             className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
                         >
                             Settings
+                        </Link>
+                    )}
+                    {repository.canPush && branches.length > 1 && currentRef !== repository.defaultBranch && (
+                        <Link
+                            href={`/${repository.fullPath}/-/merge-requests/new?source=${encodeURIComponent(currentRef)}`}
+                            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover"
+                        >
+                            New merge request
                         </Link>
                     )}
                 </>
@@ -416,9 +448,12 @@ git push -u origin ${repository.defaultBranch}`}
                                 <div className="bg-subtle/45 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted">
                                     {readme.name}
                                 </div>
-                                <pre className="overflow-x-auto whitespace-pre-wrap p-6 font-sans text-sm leading-relaxed text-ink">
-                                    {readme.content}
-                                </pre>
+                                <div className="space-y-4 p-5 sm:p-6">
+                                    {readme.truncated && (
+                                        <p className="text-xs text-muted">README preview truncated.</p>
+                                    )}
+                                    <RepositoryMarkdown text={readme.content} resolveLink={readmeLink} />
+                                </div>
                             </section>
                         )}
                     </>

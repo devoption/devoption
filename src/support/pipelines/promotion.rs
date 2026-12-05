@@ -4,10 +4,10 @@ use laravel::db;
 use laravel::model::{create, update};
 
 use crate::models::{
-    PipelineArtifact, PipelinePromotion, PipelineReleaseCursor, PipelineRun, PipelineTemplate, Repository,
-    RepositoryRelease,
+    CargoVersion, PipelineArtifact, PipelinePromotion, PipelineReleaseCursor, PipelineRun, PipelineTemplate,
+    Repository, RepositoryRelease,
 };
-use crate::support::{git, git_releases};
+use crate::support::{cargo_registry, git, git_releases};
 
 use super::{git_commit, git_output, git_tree, registry, worker};
 
@@ -171,14 +171,17 @@ async fn promote_one(
             "The selected release candidate no longer matches the active template and merged source.".into(),
         ));
     }
-    if let Err(error) = verify_candidate(root, &run).await {
-        tracing::warn!(run = run.id, %error, "Release evidence could not be verified");
-        return Ok(Some(
-            "The signed artifact or report could not be verified. No artifacts were promoted.".into(),
-        ));
-    }
-    let planned = if let Some(item) = existing {
-        item
+    let artifact = match verify_candidate(root, &run).await {
+        Ok(artifact) => artifact,
+        Err(error) => {
+            tracing::warn!(run = run.id, %error, "Release evidence could not be verified");
+            return Ok(Some(
+                "The signed artifact or report could not be verified. No artifacts were promoted.".into(),
+            ));
+        }
+    };
+    let (tag, notes) = if let Some(item) = &existing {
+        (item.tag_name.clone(), item.notes.clone())
     } else {
         let range = format!("{base}..{commit}");
         let bytes = git_output(
@@ -217,6 +220,50 @@ async fn promote_one(
                 "Version {tag} already exists and is not owned by this promotion."
             )));
         }
+        (tag, notes)
+    };
+    let cargo = if run.kind == "laravel_rust_library" {
+        let index = cargo_registry::index_url(&laravel::config().app.url, repository.organization_id);
+        let entry = match cargo_registry::read_index_entry(
+            registry::blob_path(root, &artifact.digest)?,
+            artifact.digest.clone(),
+            index,
+        )
+        .await
+        {
+            Ok(entry) => entry,
+            Err(error) => {
+                tracing::warn!(run = run.id, %error, "Package metadata could not be indexed");
+                return Ok(Some(format!("The crate could not enter the Cargo registry: {error}")));
+            }
+        };
+        if tag.strip_prefix('v') != Some(entry.vers.as_str()) {
+            return Ok(Some(format!(
+                "Crate {} is version {}, but this release requires {}. The tested package was not changed.",
+                entry.name, entry.vers, tag,
+            )));
+        }
+        let Some(package) = cargo_registry::claim_package(repository, &entry).await? else {
+            return Ok(Some(
+                "This crate name is already reserved by another package in this organization.".into(),
+            ));
+        };
+        if CargoVersion::query()
+            .filter(CargoVersion::cargo_package_id.eq(package.id) & CargoVersion::version.eq(&entry.vers))
+            .exists()
+            .await?
+        {
+            return Ok(Some(
+                "This Cargo package version is already reserved and cannot be overwritten.".into(),
+            ));
+        }
+        Some((package, entry))
+    } else {
+        None
+    };
+    let planned = if let Some(item) = existing {
+        item
+    } else {
         create!(PipelinePromotion {
             repository_id: repository.id,
             run_id: run.id,
@@ -274,6 +321,9 @@ async fn promote_one(
             repository_id: repository.id, tag_name: &planned.tag_name, tag_object_sha: commit,
             commit_sha: commit, title: &planned.tag_name, notes: &planned.notes, documentation: docs,
         }).await?;
+        if let Some((package, entry)) = &cargo {
+            cargo_registry::publish(package, release.id, &artifact, entry).await?;
+        }
         update!(PipelinePromotion::query().filter(PipelinePromotion::id.eq(planned.id)) { release_id: Some(release.id) }).await?;
         Ok(())
     }).await?;
@@ -305,7 +355,7 @@ async fn previous_version(repo: u64, bare: &Path, base: &str) -> laravel::Result
     Ok(None)
 }
 
-async fn verify_candidate(root: &Path, run: &PipelineRun) -> laravel::Result<()> {
+async fn verify_candidate(root: &Path, run: &PipelineRun) -> laravel::Result<PipelineArtifact> {
     let artifacts = PipelineArtifact::query()
         .filter(PipelineArtifact::run_id.eq(run.id))
         .get()
@@ -355,7 +405,10 @@ async fn verify_candidate(root: &Path, run: &PipelineRun) -> laravel::Result<()>
             "Signed metadata does not match the pipeline artifacts",
         ));
     }
-    Ok(())
+    Ok(artifacts
+        .into_iter()
+        .find(|artifact| artifact.role == "package")
+        .expect("required package"))
 }
 
 fn release_notes(log: &str) -> Option<(Bump, String)> {

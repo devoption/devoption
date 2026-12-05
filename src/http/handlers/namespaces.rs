@@ -1,10 +1,11 @@
+use crate::http::middleware::workspace_access;
 use laravel::auth::Auth;
 use laravel::http::Method;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    git_http, organization_members, organizations, pending_approvals, pipelines, projects, releases, repositories,
-    sessions,
+    branches, git_http, merge_requests, organization_members, organizations, pipelines, projects, releases,
+    repositories, sessions,
 };
 use crate::models::{Organization, Project, Repository, User};
 
@@ -45,8 +46,8 @@ pub async fn handle(auth: Auth<User>, request: Request) -> laravel::Result<Respo
             return Ok(redirect!(sessions::create).into_response());
         };
 
-        if !actor.has_access().await? {
-            return Ok(redirect!(pending_approvals::show).into_response());
+        if let Some(redirect) = workspace_access(&actor, &request).await? {
+            return Ok(redirect.into_response());
         }
 
         return dispatch_organization(actor, organization, action.as_deref(), request, &host, &origin).await;
@@ -57,8 +58,8 @@ pub async fn handle(auth: Auth<User>, request: Request) -> laravel::Result<Respo
             return Ok(redirect!(sessions::create).into_response());
         };
 
-        if !actor.has_access().await? {
-            return Ok(redirect!(pending_approvals::show).into_response());
+        if let Some(redirect) = workspace_access(&actor, &request).await? {
+            return Ok(redirect.into_response());
         }
 
         return dispatch_repository(actor, repository, action.as_deref(), request, &host, &origin).await;
@@ -213,6 +214,42 @@ async fn dispatch_repository(
             let form = request.validate().await?;
             Ok(repositories::destroy(actor, repository, form).await?.into_response())
         }
+        (Method::GET | Method::HEAD, Some("branches")) => {
+            Ok(branches::index(actor, repository, host, origin).await?.into_response())
+        }
+        (Method::DELETE, Some("branches")) => Ok(branches::destroy(actor, repository, request).await?.into_response()),
+        (Method::DELETE, Some(act)) if act.starts_with("merge-requests/") && act.ends_with("/source-branch") => {
+            let id = act
+                .strip_prefix("merge-requests/")
+                .and_then(|act| act.strip_suffix("/source-branch"))
+                .and_then(|id| id.parse().ok())
+                .or_abort(404)?;
+            Ok(merge_requests::delete_source(actor, repository, id, request)
+                .await?
+                .into_response())
+        }
+        (Method::GET | Method::HEAD, Some("merge-requests")) => {
+            Ok(merge_requests::index(actor, repository, request, host, origin)
+                .await?
+                .into_response())
+        }
+        (Method::GET | Method::HEAD, Some("merge-requests/new")) => {
+            Ok(merge_requests::create(actor, repository, request, host, origin)
+                .await?
+                .into_response())
+        }
+        (Method::POST, Some("merge-requests")) => {
+            Ok(merge_requests::store(actor, repository, request).await?.into_response())
+        }
+        (Method::GET | Method::HEAD, Some(act)) if act.starts_with("merge-requests/") => {
+            let id = act
+                .strip_prefix("merge-requests/")
+                .and_then(|id| id.parse().ok())
+                .or_abort(404)?;
+            Ok(merge_requests::show(actor, repository, id, host, origin)
+                .await?
+                .into_response())
+        }
         (Method::GET | Method::HEAD, Some("tags")) => {
             Ok(releases::tags(actor, repository, host, origin).await?.into_response())
         }
@@ -220,6 +257,22 @@ async fn dispatch_repository(
         (Method::GET | Method::HEAD, Some("pipelines")) => Ok(pipelines::index(actor, repository, None, host, origin)
             .await?
             .into_response()),
+        (Method::GET, Some(act)) if act.starts_with("pipelines/") && act.ends_with("/progress") => {
+            let id = act
+                .strip_prefix("pipelines/")
+                .and_then(|act| act.strip_suffix("/progress"))
+                .and_then(|id| id.parse().ok())
+                .or_abort(404)?;
+            pipelines::progress(actor, repository, id, request).await
+        }
+        (Method::GET, Some(act)) if act.starts_with("pipelines/") && act.ends_with("/reports") => {
+            let id = act
+                .strip_prefix("pipelines/")
+                .and_then(|path| path.strip_suffix("/reports"))
+                .and_then(|id| id.parse().ok())
+                .or_abort(404)?;
+            pipelines::reports(actor, repository, id).await
+        }
         (Method::GET | Method::HEAD, Some(act)) if act.starts_with("pipelines/") => {
             let id = act
                 .strip_prefix("pipelines/")
@@ -237,9 +290,11 @@ async fn dispatch_repository(
                 .or_abort(404)?;
             Ok(pipelines::retry(actor, repository, id).await?.into_response())
         }
-        (Method::GET | Method::HEAD, Some("artifacts")) => Ok(pipelines::registry(actor, repository, host, origin)
-            .await?
-            .into_response()),
+        (Method::GET | Method::HEAD, Some("artifacts")) => {
+            Ok(pipelines::registry(actor, repository, request, host, origin)
+                .await?
+                .into_response())
+        }
         (Method::GET | Method::HEAD, Some(act)) if act.starts_with("artifacts/") => {
             let id = act
                 .strip_prefix("artifacts/")
@@ -257,6 +312,12 @@ async fn dispatch_repository(
                 .and_then(|part| part.parse().ok())
                 .or_abort(404)?;
             Ok(releases::show(actor, repository, id, request, host, origin)
+                .await?
+                .into_response())
+        }
+        (Method::GET | Method::HEAD, Some(act)) if act.starts_with("commit/") => {
+            let sha = act.strip_prefix("commit/").or_abort(404)?;
+            Ok(repositories::show_commit(actor, repository, sha, host, origin)
                 .await?
                 .into_response())
         }

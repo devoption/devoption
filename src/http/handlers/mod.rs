@@ -1,7 +1,13 @@
 pub mod admin;
 pub mod avatars;
+pub mod branches;
+pub mod cargo_packages;
 pub mod dashboard;
+pub mod feedback;
 pub mod git_http;
+pub mod google_login;
+pub mod ideas;
+pub mod merge_requests;
 pub mod namespaces;
 pub mod organization_members;
 pub mod organizations;

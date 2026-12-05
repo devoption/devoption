@@ -13,6 +13,7 @@ import type { AuthUser, SharedProps } from '../../types';
 
 interface TwoFactorState {
     enabled: boolean;
+    required: boolean;
     pending: boolean;
     qrCode: string | null;
     secretKey: string | null;
@@ -22,17 +23,46 @@ interface TwoFactorState {
 
 interface ProfileProps {
     twoFactor: TwoFactorState;
+    googleEnabled: boolean;
+    googleConnected: boolean;
     sshKeys: SshKeyRow[];
     personalAccessTokens: PersonalAccessTokenRow[];
     newToken: string | null;
 }
 
-export default function Profile({ twoFactor, sshKeys, personalAccessTokens, newToken }: ProfileProps) {
+export default function Profile({
+    twoFactor,
+    sshKeys,
+    personalAccessTokens,
+    newToken,
+    googleEnabled,
+    googleConnected,
+}: ProfileProps) {
     const { auth } = usePage<SharedProps>().props;
     const user = auth.user;
 
     if (!user) {
         return null;
+    }
+
+    if (twoFactor.required && !twoFactor.enabled) {
+        return (
+            <AppLayout
+                title="Set up two-factor authentication"
+                description="Your account needs an authenticator before you can access the workspace."
+                actions={
+                    <button
+                        type="button"
+                        className="text-sm text-muted hover:text-ink"
+                        onClick={() => router.post('/logout')}
+                    >
+                        Sign out
+                    </button>
+                }
+            >
+                <TwoFactorSection twoFactor={twoFactor} />
+            </AppLayout>
+        );
     }
 
     return (
@@ -45,11 +75,48 @@ export default function Profile({ twoFactor, sshKeys, personalAccessTokens, newT
                 <ProfileSection user={user} />
                 <PasswordSection />
                 <TwoFactorSection twoFactor={twoFactor} />
+                {(googleEnabled || googleConnected) && (
+                    <GoogleConnection enabled={googleEnabled} connected={googleConnected} />
+                )}
                 <SshKeysSection sshKeys={sshKeys} />
                 <PersonalAccessTokensSection tokens={personalAccessTokens} newToken={newToken} />
                 <DeleteAccountSection />
             </div>
         </AppLayout>
+    );
+}
+
+function GoogleConnection({ enabled, connected }: { enabled: boolean; connected: boolean }) {
+    const form = useForm({});
+    return (
+        <section className="grid gap-6 md:grid-cols-3">
+            <div>
+                <h2 className="text-base font-medium text-ink">Connected sign-in methods</h2>
+                <p className="mt-1 text-sm text-muted">Manage the accounts you use to sign in.</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface p-6 md:col-span-2">
+                <div>
+                    <h3 className="text-sm font-medium text-ink">Google</h3>
+                    <p className="mt-1 text-sm text-muted">
+                        {connected
+                            ? enabled
+                                ? 'Connected to your DevOption account.'
+                                : 'Connected, but Google sign-in is disabled by an administrator.'
+                            : 'Connect a Google account with the same verified email address.'}
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    className="rounded-lg bg-subtle px-3.5 py-2 text-sm font-medium text-ink hover:bg-ink/10 disabled:opacity-50"
+                    disabled={form.processing}
+                    onClick={() =>
+                        connected ? form.delete('/settings/auth/google') : form.post('/settings/auth/google')
+                    }
+                >
+                    {connected ? 'Disconnect Google' : 'Connect Google'}
+                </button>
+            </div>
+        </section>
     );
 }
 
@@ -396,7 +463,7 @@ function TwoFactorSection({ twoFactor }: { twoFactor: TwoFactorState }) {
     }
 
     return (
-        <section className="grid gap-6 md:grid-cols-3">
+        <section id="two-factor" className="grid scroll-mt-24 gap-6 md:grid-cols-3">
             <div>
                 <div className="flex items-center gap-2.5">
                     <h2 className="text-base font-medium text-ink">Two-factor authentication</h2>
@@ -406,6 +473,9 @@ function TwoFactorSection({ twoFactor }: { twoFactor: TwoFactorState }) {
                         </span>
                     )}
                 </div>
+                {twoFactor.required && (
+                    <p className="mt-1 text-sm font-medium text-warning-text">Required for your account</p>
+                )}
                 <p className="mt-1 text-sm text-muted">
                     Add an extra layer of security using an authenticator app like Apple Passwords, 1Password, or Authy.
                 </p>
@@ -534,13 +604,15 @@ function TwoFactorSection({ twoFactor }: { twoFactor: TwoFactorState }) {
                                     >
                                         Regenerate recovery codes
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => startAction('disable')}
-                                        className="rounded-lg bg-danger/12 px-3.5 py-2 text-sm font-medium text-danger transition hover:bg-danger/20"
-                                    >
-                                        Disable
-                                    </button>
+                                    {!twoFactor.required && (
+                                        <button
+                                            type="button"
+                                            onClick={() => startAction('disable')}
+                                            className="rounded-lg bg-danger/12 px-3.5 py-2 text-sm font-medium text-danger transition hover:bg-danger/20"
+                                        >
+                                            Disable
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         ) : (

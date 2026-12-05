@@ -1,3 +1,4 @@
+use crate::support::system_mail;
 use laravel::auth::Passwords;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
@@ -45,7 +46,7 @@ pub async fn store(passwords: Passwords<User>, form: ValidRequest<ForgotPassword
     rate_limit::check(&key, limit).await??;
     rate_limit::hit(&key, limit).await?;
 
-    passwords.send_reset_link(&form.email).await?;
+    system_mail::password_setup(&passwords, &form.email).await?;
 
     Ok(Redirect::back().with(
         "status",

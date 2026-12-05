@@ -13,6 +13,8 @@ pub enum TokenScope {
     GitRead,
     #[serde(rename = "git.write")]
     GitWrite,
+    #[serde(rename = "cargo.read")]
+    CargoRead,
 }
 
 impl TokenScope {
@@ -20,6 +22,7 @@ impl TokenScope {
         match self {
             Self::GitRead => "Read repositories",
             Self::GitWrite => "Write repositories",
+            Self::CargoRead => "Read Cargo packages",
         }
     }
 }

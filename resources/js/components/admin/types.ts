@@ -27,6 +27,7 @@ export interface AdminUserRow {
     approvedAt: string | null;
     twoFactorEnabled: boolean;
     isSelf: boolean;
+    canBeImpersonated: boolean;
     roles: RoleChip[];
     createdAt: string;
 }

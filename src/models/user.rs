@@ -60,6 +60,14 @@ impl User {
         self.has_role(Role::ADMIN).await
     }
 
+    pub async fn can_be_impersonated(&self) -> laravel::Result<bool> {
+        if !self.is_approved() {
+            return Ok(false);
+        }
+        let roles = self.roles().get().await?;
+        Ok(!roles.is_empty() && !roles.iter().any(Role::has_admin_permissions))
+    }
+
     pub async fn has_permission(&self, permission: Permission) -> laravel::Result<bool> {
         if !self.is_approved() {
             return Ok(false);
@@ -120,6 +128,10 @@ impl AdminPolicy {
     pub async fn view_dashboard(user: &User) -> laravel::Result<bool> {
         user.has_permission(Permission::AccessAdmin).await
     }
+
+    pub async fn impersonate(user: &User) -> laravel::Result<bool> {
+        user.is_admin().await
+    }
 }
 
 pub struct UserPolicy;
@@ -127,6 +139,10 @@ pub struct UserPolicy;
 #[policy]
 impl UserPolicy {
     pub async fn view_any(user: &User) -> laravel::Result<bool> {
+        user.has_permission(Permission::ManageUsers).await
+    }
+
+    pub async fn create(user: &User) -> laravel::Result<bool> {
         user.has_permission(Permission::ManageUsers).await
     }
 

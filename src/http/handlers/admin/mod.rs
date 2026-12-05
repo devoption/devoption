@@ -1,4 +1,7 @@
+pub mod authentication;
 pub mod dashboard;
+pub mod impersonations;
+pub mod mail;
 pub mod organizations;
 pub mod pipelines;
 pub mod roles;
@@ -42,6 +45,7 @@ pub struct AdminUserRow {
     pub approved_at: Option<String>,
     pub two_factor_enabled: bool,
     pub is_self: bool,
+    pub can_be_impersonated: bool,
     pub roles: Vec<RoleChip>,
     pub created_at: String,
 }
@@ -114,6 +118,10 @@ pub async fn serialize_users(actor_id: u64, loaded_users: Vec<User>) -> laravel:
     let mut users = Vec::with_capacity(loaded_users.len());
 
     for user in loaded_users {
+        let can_be_impersonated = user.id != actor_id
+            && user.is_approved()
+            && !user.roles.is_empty()
+            && !user.roles.iter().any(Role::has_admin_permissions);
         let avatar_url = match &user.avatar_path {
             Some(path) => Some(disk.url(path).await?),
             None => None,
@@ -141,6 +149,7 @@ pub async fn serialize_users(actor_id: u64, loaded_users: Vec<User>) -> laravel:
             approved_at: user.approved_at.map(|ts| ts.to_string()),
             two_factor_enabled: user.two_factor_secret.is_some() && user.two_factor_confirmed_at.is_some(),
             is_self: user.id == actor_id,
+            can_be_impersonated,
             roles: role_chips,
             created_at: user.created_at.to_string(),
         });

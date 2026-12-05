@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { type FormEvent, Fragment, useState } from 'react';
 
 import { Avatar } from '../../components/Avatar';
@@ -20,22 +20,24 @@ interface Props {
     };
     users: AdminUserRow[];
     roles: RoleSummary[];
+    canImpersonate: boolean;
 }
 
-export default function AdminUsers({ stats, filters, users, roles }: Props) {
+function filterParams(status: StatusFilter, search: string): Record<string, string> {
+    const params: Record<string, string> = {};
+    if (status !== 'all') params.status = status;
+    if (search.trim()) params.search = search.trim();
+    return params;
+}
+
+export default function AdminUsers({ stats, filters, users, roles, canImpersonate }: Props) {
     const [search, setSearch] = useState(filters.search);
     const [editingUserId, setEditingUserId] = useState<number | null>(null);
+    const supportSession = useForm({});
+    const supportQuery = new URLSearchParams(filterParams(filters.status, filters.search)).toString();
 
     function applyFilters(nextStatus: StatusFilter, nextSearch: string) {
-        const params: Record<string, string> = {};
-        if (nextStatus !== 'all') {
-            params.status = nextStatus;
-        }
-        if (nextSearch.trim() !== '') {
-            params.search = nextSearch.trim();
-        }
-
-        router.get('/admin/users', params, {
+        router.get('/admin/users', filterParams(nextStatus, nextSearch), {
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -57,13 +59,21 @@ export default function AdminUsers({ stats, filters, users, roles }: Props) {
     const pageDescription =
         filters.status === 'pending'
             ? 'Review new accounts awaiting approval and assign their initial role.'
-            : 'Manage platform accounts, approve new sign-ups, and update role assignments.';
+            : 'Create and manage platform accounts, approve new sign-ups, and update role assignments.';
 
     return (
         <AdminLayout
             title={pageTitle}
             description={pageDescription}
             breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: pageTitle }]}
+            actions={
+                <Link
+                    href="/admin/users/new"
+                    className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                    Create user
+                </Link>
+            }
         >
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
@@ -232,25 +242,48 @@ export default function AdminUsers({ stats, filters, users, roles }: Props) {
                                                     </td>
 
                                                     <td className="px-6 py-4 text-right">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                setEditingUserId((current) =>
-                                                                    current === user.id ? null : user.id,
-                                                                )
-                                                            }
-                                                            className={`rounded-lg px-3.5 py-2 text-xs font-medium transition ${
-                                                                !user.approved
-                                                                    ? 'bg-brand text-brand-foreground hover:bg-brand-hover'
-                                                                    : 'bg-subtle text-ink hover:bg-ink/10'
-                                                            }`}
-                                                        >
-                                                            {isEditing
-                                                                ? 'Close'
-                                                                : user.approved
-                                                                  ? 'Manage'
-                                                                  : 'Review & approve'}
-                                                        </button>
+                                                        <div className="flex flex-wrap items-center justify-end gap-2">
+                                                            {canImpersonate && user.canBeImpersonated && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={supportSession.processing}
+                                                                    aria-label={'View as ' + user.name}
+                                                                    title="Start a read-only support session"
+                                                                    onClick={() =>
+                                                                        supportSession.post(
+                                                                            '/admin/users/' +
+                                                                                user.id +
+                                                                                '/impersonate' +
+                                                                                (supportQuery
+                                                                                    ? '?' + supportQuery
+                                                                                    : ''),
+                                                                        )
+                                                                    }
+                                                                    className="rounded-lg px-3.5 py-2 text-xs font-medium text-brand transition hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+                                                                >
+                                                                    View as user
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setEditingUserId((current) =>
+                                                                        current === user.id ? null : user.id,
+                                                                    )
+                                                                }
+                                                                className={`rounded-lg px-3.5 py-2 text-xs font-medium transition ${
+                                                                    !user.approved
+                                                                        ? 'bg-brand text-brand-foreground hover:bg-brand-hover'
+                                                                        : 'bg-subtle text-ink hover:bg-ink/10'
+                                                                }`}
+                                                            >
+                                                                {isEditing
+                                                                    ? 'Close'
+                                                                    : user.approved
+                                                                      ? 'Manage'
+                                                                      : 'Review & approve'}
+                                                            </button>
+                                                        </div>
                                                     </td>
                                                 </tr>
 

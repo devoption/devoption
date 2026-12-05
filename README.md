@@ -1,40 +1,65 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# DevOption v2
 
-## DevOption
+DevOption is a self-hosted software factory for individuals and teams. This branch is the second-generation workspace, built with Laravel for Rust, PostgreSQL, Inertia, and React. It brings hosted Git, CI, artifact distribution, releases, and project feedback into one application.
 
-See [Repository releases](docs/releases.md) for the tag and release workflow, pinned documentation, and the proposed artifact and changelog integrations.
+## What works today
 
-See [Branch pipelines and the artifact registry](docs/pipelines.md) for the two global templates, worker prerequisites, and how a release promotes a tested artifact.
+| Area | Available in v2 |
+| --- | --- |
+| Repositories | Host Git repositories in organizations and projects. Clone and push over SSH or HTTPS, browse files and rendered READMEs, inspect commit diffs, open and review merge requests, and clean up branches. Merge changes with Git. |
+| Pipelines | Run globally managed templates for Laravel Rust apps and Rust libraries. Follow jobs and logs in the browser and inspect test results, code coverage, SBOMs, and vulnerability reports. |
+| Registry and releases | Group artifacts by testing run or release version. Promote the exact tested and signed artifact without rebuilding. Consume released crates from an authenticated Cargo sparse index. Releases can pin repository documentation and include generated notes. |
+| Ideas | Triage ideas across the workspace, an organization, or a project. Record pros and cons, assign tasks to users, and accept product feedback through project-scoped keys. |
+| Administration | Create and approve users, assign roles, and use audited read-only support sessions. Configure public registration, required two-factor authentication, Google sign-in, and SMTP delivery for system email. |
 
-## About Laravel
+This checkpoint does not deploy applications or create ephemeral environments. Registry promotion attaches a verified artifact to a release. There is no OCI endpoint, in-app merge action, or agent task assignment.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Run locally
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+You need Git, PostgreSQL, Rust 1.99 or newer with Rustfmt and Clippy, and a Node version supported by [package.json](package.json) (for example, Node 24.11+ on the Node 24 line).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```sh
+git clone --branch v2 https://github.com/devoption/devoption.git
+cd devoption
+npm ci
+cp .env.example .env
+```
 
-## Learning Laravel
+Create an empty local PostgreSQL database. Set `DATABASE_URL` in `.env` to its connection string and set `APP_URL` to the URL you will use to open DevOption. For a new installation, generate the app key before running migrations. Keep the key and `.env` out of version control. Preserve the existing app key when upgrading.
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+```sh
+cargo run --locked -- key:generate
+cargo run --locked -- migrate
+npm run build
+cargo run --locked -- serve
+```
 
-## Code of Conduct
+Open the configured app URL (default `http://localhost:8000`) and register the first account. It starts pending. From another terminal in the checkout, grant the Admin role to that account:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```sh
+cargo run --locked -- user:make-admin you@example.com
+```
 
-## Security Vulnerabilities
+Run `cargo run --locked -- queue:work` in a separate terminal to process background mail. For Git over SSH, run `cargo run --locked -- git:ssh-serve`; the embedded server defaults to loopback port 2222. Builds use a separate Docker-backed pipeline worker. Follow the worker guide before enabling a pipeline template. System email logs locally until a delivery provider is configured.
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+## Guides
 
-## License
+- [Branch pipelines, artifact reports, and Cargo registry](docs/pipelines.md)
+- [Tags, releases, and pinned documentation](docs/releases.md)
+- [Ideas and product feedback](docs/ideas.md)
+- [Authentication settings](docs/authentication.md) and [support impersonation](docs/impersonation.md)
+- [System email](docs/system-email.md)
+- [Changelog](CHANGELOG.md)
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Development checks
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+npm run types:check
+npm run check
+npm run build
+```
+
+See [AGENTS.md](AGENTS.md) for project conventions. [MIT license](LICENSE.md).

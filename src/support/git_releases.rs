@@ -1,11 +1,11 @@
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{path::Path, time::Duration};
 
 use laravel::str::Uuid;
 use serde::Serialize;
-use tokio::{io::AsyncReadExt, process::Command, time::timeout};
+use tokio::time::timeout;
 
 use crate::models::{ReleaseDocument, ReleaseDocumentation};
-use crate::support::git::{bare_repo_path, is_valid_tree_path};
+use crate::support::git::{bare_repo_path, is_valid_tree_path, run_bounded};
 
 pub const REF_LIST_LIMIT: usize = 200;
 const MAX_REF_BYTES: usize = 160;
@@ -13,7 +13,6 @@ const MAX_DOC_FILES: usize = 64;
 const MAX_DOC_BYTES: usize = 128 * 1024;
 const MAX_TOTAL_DOC_BYTES: usize = 512 * 1024;
 const MAX_DOC_PATH_BYTES: usize = 240;
-const GIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -307,31 +306,11 @@ async fn list_refs(path: &Path, prefix: &str, format: &str, limit: usize) -> lar
 }
 
 pub(super) async fn run(path: &Path, args: &[&str], max_bytes: usize) -> laravel::Result<Option<Vec<u8>>> {
-    let mut child = Command::new("git")
-        .args(["--no-replace-objects", "-c", "core.hooksPath=/dev/null"])
-        .args(args)
-        .current_dir(path)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
-
-    // Bound output before reading it into memory. Dropping the child also stops a timed-out command.
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| laravel::Error::msg("Git output is unavailable."))?;
-    timeout(GIT_TIMEOUT, async {
-        let mut output = Vec::new();
-        stdout.take(max_bytes as u64 + 1).read_to_end(&mut output).await?;
-        if output.len() > max_bytes {
-            return Err(laravel::Error::msg("Git output exceeded the release limit."));
-        }
-        let status = child.wait().await?;
-        Ok(status.success().then_some(output))
-    })
-    .await
-    .map_err(|_| laravel::Error::msg("Git command timed out."))?
+    let Some(output) = run_bounded(path, args, max_bytes).await? else {
+        return Ok(None);
+    };
+    if output.truncated {
+        return Err(laravel::Error::msg("Git output exceeded the release limit."));
+    }
+    Ok(Some(output.bytes))
 }

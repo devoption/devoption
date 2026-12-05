@@ -3,11 +3,12 @@ use laravel::head::Head;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    admin, avatars, dashboard, namespaces, organizations, password_resets, passwords, pending_approvals,
-    personal_access_tokens, profiles, registrations, sessions, ssh_keys, two_factor, two_factor_challenges,
-    two_factor_confirmations, two_factor_recovery_codes, welcome,
+    admin, avatars, dashboard, feedback, google_login, ideas, namespaces, organizations, password_resets, passwords,
+    pending_approvals, personal_access_tokens, profiles, registrations, sessions, ssh_keys, two_factor,
+    two_factor_challenges, two_factor_confirmations, two_factor_recovery_codes, welcome,
 };
 use crate::http::middleware::{ensure_admin, ensure_approved};
+use crate::support::impersonation::END_PATH;
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -17,6 +18,7 @@ pub fn routes(route: &mut Router) {
             .get("/login", sessions::create)
             .with_head(Head::new().title("Log in"));
         route.post("/login", sessions::store);
+        route.get("/login/google", google_login::redirect);
         route
             .get("/two-factor-challenge", two_factor_challenges::create)
             .with_head(Head::new().title("Two-factor authentication"));
@@ -35,17 +37,31 @@ pub fn routes(route: &mut Router) {
         route.post("/reset-password", password_resets::update);
     });
 
+    route.get(crate::support::google::CALLBACK, google_login::callback);
+
     route.middleware(Authenticate).group(|route| {
         route
             .get("/pending-approval", pending_approvals::show)
             .with_head(Head::new().title("Pending Approval"));
         route.post("/logout", sessions::destroy);
+        route.post(END_PATH, admin::impersonations::destroy);
     });
 
     route.middleware((Authenticate, ensure_approved)).group(|route| {
         route
             .get("/dashboard", dashboard::show)
             .with_head(Head::new().title("Dashboard"));
+        route.get("/ideas", ideas::index);
+        route.get("/ideas/new", ideas::create);
+        route.get("/ideas/feedback-keys/{project_id}", feedback::index);
+        route.post("/ideas/feedback-keys/{project_id}", feedback::store);
+        route.delete("/ideas/feedback-keys/{project_id}/{key_id}", feedback::destroy);
+        route.post("/ideas", ideas::store);
+        route.get("/ideas/{id}", ideas::show);
+        route.put("/ideas/{id}", ideas::update);
+        route.post("/ideas/{id}/arguments", ideas::add_argument);
+        route.post("/ideas/{id}/tasks", ideas::add_task);
+        route.patch("/ideas/{id}/tasks/{task_id}", ideas::update_task);
         route
             .get("/organizations/new", organizations::create_root)
             .middleware(ensure_admin)
@@ -61,6 +77,8 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/avatar", avatars::store);
         route.delete("/settings/avatar", avatars::destroy);
         route.put("/settings/password", passwords::update);
+        route.post("/settings/auth/google", google_login::connect);
+        route.delete("/settings/auth/google", google_login::disconnect);
         route.post("/settings/two-factor", two_factor::store);
         route.delete("/settings/two-factor", two_factor::destroy);
         route.post("/settings/two-factor/confirm", two_factor_confirmations::store);
@@ -85,14 +103,29 @@ pub fn routes(route: &mut Router) {
             route
                 .get("/users", admin::users::index)
                 .with_head(Head::new().title("Admin · Users"));
+            route
+                .get("/users/new", admin::users::create)
+                .with_head(Head::new().title("Admin · Create user"));
+            route.post("/users", admin::users::store);
             route.patch("/users/{user}", admin::users::update);
             route.delete("/users/{user}", admin::users::destroy);
+            route.post("/users/{user}/impersonate", admin::impersonations::store);
             route
                 .get("/roles", admin::roles::index)
                 .with_head(Head::new().title("Admin · Roles & Permissions"));
             route
                 .get("/organizations", admin::organizations::index)
                 .with_head(Head::new().title("Admin · Organizations"));
+            route
+                .get("/auth", admin::authentication::edit)
+                .with_head(Head::new().title("Admin · Authentication"));
+            route.patch("/auth", admin::authentication::update);
+            route.put("/auth/google", admin::authentication::update_google);
+            route
+                .get("/mail", admin::mail::edit)
+                .with_head(Head::new().title("Admin · System email"));
+            route.put("/mail", admin::mail::update);
+            route.post("/mail/check", admin::mail::test_connection);
             route.get("/pipelines", admin::pipelines::index);
             route.patch("/pipelines/{kind}", admin::pipelines::update_template);
         });

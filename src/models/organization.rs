@@ -80,6 +80,7 @@ impl Organization {
         "create",
         "dashboard",
         "forgot-password",
+        "ideas",
         "login",
         "logout",
         "new",

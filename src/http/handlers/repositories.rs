@@ -67,6 +67,7 @@ pub(super) struct RepositoryDetail {
     project_url: String,
     is_support_view: bool,
     can_manage: bool,
+    can_push: bool,
     can_delete: bool,
     ancestors: Vec<AncestorLink>,
     created_at: String,
@@ -317,6 +318,25 @@ pub async fn commits(
     ))
 }
 
+pub async fn show_commit(
+    actor: User,
+    repository: Repository,
+    sha: &str,
+    host: &str,
+    origin: &str,
+) -> laravel::Result<Page> {
+    actor.authorize(RepositoryPolicy::view, &repository).await?;
+    let commit = git::read_commit_diff(repository.storage_key, sha)
+        .await?
+        .or_abort(404)?;
+    let detail = load_repository_detail(&actor, &repository, host, origin).await?;
+
+    Ok(inertia::render(
+        "repositories/Commit",
+        props! { repository => detail, commit },
+    ))
+}
+
 pub async fn edit(actor: User, repository: Repository, host: &str, origin: &str) -> laravel::Result<Page> {
     actor.authorize(RepositoryPolicy::update, &repository).await?;
 
@@ -422,6 +442,7 @@ pub(super) async fn load_repository_detail(
     let effective = organization.effective_role_for(actor).await?;
     let is_support_view = is_platform_admin && effective.is_none();
     let can_manage = actor.can(OrganizationPolicy::update, &organization).await?;
+    let can_push = actor.can(RepositoryPolicy::push, repository).await?;
     let can_delete = actor.can(OrganizationPolicy::delete, &organization).await?;
     let ancestors = organization_ancestors(&organization).await?;
 
@@ -444,6 +465,7 @@ pub(super) async fn load_repository_detail(
         project_url: project.url(&organization),
         is_support_view,
         can_manage,
+        can_push,
         can_delete,
         ancestors,
         created_at: repository.created_at.to_string(),

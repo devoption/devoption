@@ -9,11 +9,12 @@ import type { SharedProps } from '../types';
 
 interface Props {
     laravelVersion: string;
+    registrationEnabled: boolean;
 }
 
 const docs = 'https://laravel.com/rust/docs';
 
-export default function Welcome({ laravelVersion }: Props) {
+export default function Welcome({ laravelVersion, registrationEnabled }: Props) {
     const { auth } = usePage<SharedProps>().props;
 
     return (
@@ -42,12 +43,14 @@ export default function Welcome({ laravelVersion }: Props) {
                             >
                                 Log in
                             </Link>
-                            <Link
-                                href="/register"
-                                className="rounded-lg bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition hover:bg-brand-hover"
-                            >
-                                Register
-                            </Link>
+                            {registrationEnabled && (
+                                <Link
+                                    href="/register"
+                                    className="rounded-lg bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition hover:bg-brand-hover"
+                                >
+                                    Register
+                                </Link>
+                            )}
                         </>
                     )}
                 </nav>

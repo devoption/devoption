@@ -1,6 +1,11 @@
+pub mod cargo_registry;
 pub mod git;
 pub mod git_auth;
 pub mod git_releases;
 pub mod git_ssh;
+pub mod google;
+pub mod ideas;
+pub mod impersonation;
 pub mod pipelines;
+pub mod system_mail;
 pub mod two_factor;

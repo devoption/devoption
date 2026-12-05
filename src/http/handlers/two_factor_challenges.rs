@@ -45,7 +45,7 @@ pub async fn store(
         return Ok(redirect!(sessions::create));
     };
 
-    let Some(secret) = user.two_factor_secret.as_deref() else {
+    let (Some(secret), Some(confirmed_at)) = (user.two_factor_secret.as_deref(), user.two_factor_confirmed_at) else {
         session.forget(two_factor::CHALLENGE_SESSION_KEY);
         return Ok(redirect!(sessions::create));
     };
@@ -78,6 +78,7 @@ pub async fn store(
     rate_limit::clear(&key).await?;
 
     auth.login(&user).remember(challenge.remember).await?;
+    two_factor::mark_verified(&session, user.id, confirmed_at);
 
     if !user.has_access().await? {
         return Ok(redirect!(pending_approvals::show));

@@ -76,22 +76,30 @@ export default function ProjectShow({ project, repositories }: Props) {
             description={project.description ?? `Project in ${project.organizationName}`}
             breadcrumbs={breadcrumbs}
             actions={
-                project.canManage ? (
-                    <>
-                        <Link
-                            href={`${projectBase}/repositories/new`}
-                            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition hover:bg-brand-hover"
-                        >
-                            Add repository
-                        </Link>
-                        <Link
-                            href={`${projectBase}/settings`}
-                            className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
-                        >
-                            Project settings
-                        </Link>
-                    </>
-                ) : undefined
+                <>
+                    <Link
+                        href={`/ideas?project=${project.id}`}
+                        className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
+                    >
+                        Ideas
+                    </Link>
+                    {project.canManage ? (
+                        <>
+                            <Link
+                                href={`${projectBase}/repositories/new`}
+                                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition hover:bg-brand-hover"
+                            >
+                                Add repository
+                            </Link>
+                            <Link
+                                href={`${projectBase}/settings`}
+                                className="rounded-lg bg-subtle px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink/10"
+                            >
+                                Project settings
+                            </Link>
+                        </>
+                    ) : undefined}
+                </>
             }
         >
             <div className="space-y-8">

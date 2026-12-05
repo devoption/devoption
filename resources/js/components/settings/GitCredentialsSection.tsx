@@ -162,7 +162,7 @@ export function PersonalAccessTokensSection({
 
     const form = useForm({
         name: '',
-        access: 'write' as 'read' | 'write',
+        access: 'write' as 'read' | 'write' | 'cargo_read',
         expires_in_days: '90',
     });
 
@@ -199,7 +199,7 @@ export function PersonalAccessTokensSection({
             <div>
                 <h2 className="text-base font-medium text-ink">Personal access tokens</h2>
                 <p className="mt-1 text-sm text-muted">
-                    Use personal access tokens as your password when cloning or pushing repositories over HTTPS.
+                    Create tokens for Git over HTTPS or read-only access to the Cargo registry.
                 </p>
             </div>
 
@@ -259,6 +259,7 @@ export function PersonalAccessTokensSection({
                                     options={[
                                         { value: 'write', label: 'Read & write repositories' },
                                         { value: 'read', label: 'Read-only repositories' },
+                                        { value: 'cargo_read', label: 'Read Cargo packages' },
                                     ]}
                                     onValueChange={(access) => form.setData('access', access)}
                                     className="w-full"

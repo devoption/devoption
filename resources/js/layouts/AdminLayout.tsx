@@ -68,7 +68,7 @@ export function AdminLayout({ title, description, breadcrumbs, actions, children
         {
             label: 'Users',
             href: '/admin/users',
-            active: pathname === '/admin/users',
+            active: pathname === '/admin/users' || pathname.startsWith('/admin/users/'),
             badge: pendingUsersCount > 0 ? pendingUsersCount : undefined,
             icon: (
                 <svg
@@ -108,9 +108,58 @@ export function AdminLayout({ title, description, breadcrumbs, actions, children
                 </svg>
             ),
         },
+        ...(user?.is_admin
+            ? [
+                  {
+                      label: 'Authentication',
+                      href: '/admin/auth',
+                      active: pathname === '/admin/auth',
+                      icon: (
+                          <svg
+                              className="size-4 shrink-0"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.75"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                          >
+                              <rect x="5" y="11" width="14" height="10" rx="2" />
+                              <path d="M8 11V7a4 4 0 0 1 8 0v4m-4 4v2" />
+                          </svg>
+                      ),
+                  },
+              ]
+            : []),
     ];
 
     const workspaceNav: NavItem[] = [
+        ...(user?.is_admin
+            ? [
+                  {
+                      label: 'System email',
+                      href: '/admin/mail',
+                      active: pathname === '/admin/mail',
+                      icon: (
+                          <svg
+                              className="size-4 shrink-0"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.75"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                          >
+                              <rect x="3" y="5" width="18" height="14" rx="2" />
+                              <path d="m3 7 9 6 9-6" />
+                          </svg>
+                      ),
+                  },
+              ]
+            : []),
+
         {
             label: 'Pipelines',
             href: '/admin/pipelines',

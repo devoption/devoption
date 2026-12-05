@@ -23,9 +23,9 @@ step() {
     shift
     printf '\n--- %s ---\n' "$name"
     if "$@"; then
-        printf 'Passed: %s\n' "$name"
+        printf '\nPassed: %s\n' "$name"
     else
-        printf 'Failed: %s\n' "$name"
+        printf '\nFailed: %s\n' "$name"
         failed=1
     fi
 }

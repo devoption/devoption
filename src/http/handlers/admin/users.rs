@@ -1,9 +1,10 @@
+use crate::support::system_mail;
 use std::collections::BTreeSet;
 
-use laravel::auth::Authenticated;
+use laravel::auth::{Authenticated, Passwords};
 use laravel::db;
 use laravel::inertia::{self, Page, props};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::time::Timestamp;
@@ -38,6 +39,18 @@ struct ActiveFilters {
 }
 
 #[laravel::input]
+#[validate(authenticated)]
+struct NewUser {
+    #[validate(required, max_length(255))]
+    first_name: String,
+    #[validate(required, max_length(255))]
+    last_name: String,
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255), unique(User::email))]
+    email: String,
+}
+
+#[laravel::input]
 #[validate(anyone)]
 pub struct UpdateUserAccess {
     #[serde(default)]
@@ -51,6 +64,7 @@ pub async fn index(
     Query(filters): Query<UserFilters>,
 ) -> laravel::Result<Page> {
     actor.authorize(UserPolicy::view_any, ()).await?;
+    let can_impersonate = actor.is_admin().await?;
 
     let search = filters.search.trim().to_owned();
     let roles = load_role_summaries().await?;
@@ -93,8 +107,50 @@ pub async fn index(
             filters => active_filters,
             users,
             roles,
+            canImpersonate => can_impersonate,
         },
     ))
+}
+
+pub async fn create(Authenticated(actor): Authenticated<User>) -> laravel::Result<Page> {
+    actor.authorize(UserPolicy::create, ()).await?;
+    Ok(inertia::render("admin/CreateUser", ()))
+}
+
+pub async fn store(
+    Authenticated(actor): Authenticated<User>,
+    passwords: Passwords<User>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    actor.authorize(UserPolicy::create, ()).await?;
+    let form: NewUser = request.validate().await?;
+
+    let user = db::transaction(async |_| {
+        let member = Role::find_or_create_system(Role::MEMBER).await?;
+        let password = laravel::str::random(48);
+        let user = create!(User {
+            first_name: &form.first_name,
+            last_name: &form.last_name,
+            email: &form.email,
+            password: password.as_str(),
+            approved_at: laravel::now(),
+        })
+        .await?;
+        user.roles().attach(&member).await?;
+        Ok(user)
+    })
+    .await?;
+
+    let name = user.name();
+    let message = if system_mail::password_setup(&passwords, &user.email).await.is_ok() {
+        format!("Created {name} as a Member. Password setup email queued.")
+    } else {
+        tracing::warn!(user_id = user.id, "Could not queue the new user's password setup email");
+        format!("Created {name}, but the setup email could not be queued. They can use Forgot password to try again.")
+    };
+
+    inertia::flash("toast", message)?;
+    Ok(Redirect::to("/admin/users"))
 }
 
 pub async fn update(

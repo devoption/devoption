@@ -8,13 +8,16 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::http::handlers::personal_access_tokens::NEW_TOKEN_FLASH_KEY;
-use crate::models::{PersonalAccessToken, SshKey, User};
+use crate::models::{
+    AuthenticationProvider, AuthenticationSetting, ExternalIdentity, PersonalAccessToken, SshKey, User,
+};
 use crate::support::two_factor;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TwoFactorState {
     enabled: bool,
+    required: bool,
     pending: bool,
     qr_code: Option<String>,
     secret_key: Option<String>,
@@ -68,6 +71,10 @@ pub struct DeleteAccount {
 
 pub async fn edit(session: Session, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let enabled = user.has_two_factor_enabled();
+    let required = AuthenticationSetting::current()
+        .await?
+        .requires_two_factor(&user)
+        .await?;
     let pending = user.has_pending_two_factor();
     let (qr_code, secret_key) = if pending {
         let secret = user.two_factor_secret.as_deref().cloned();
@@ -84,6 +91,7 @@ pub async fn edit(session: Session, Authenticated(user): Authenticated<User>) ->
 
     let two_factor = TwoFactorState {
         enabled,
+        required,
         pending,
         qr_code,
         secret_key,
@@ -130,6 +138,13 @@ pub async fn edit(session: Session, Authenticated(user): Authenticated<User>) ->
         .collect();
 
     let new_token: Option<String> = session.get(NEW_TOKEN_FLASH_KEY);
+    let google_enabled = AuthenticationProvider::google()
+        .await?
+        .is_some_and(|provider| provider.enabled);
+    let google_connected = ExternalIdentity::query()
+        .filter(ExternalIdentity::user_id.eq(user.id) & ExternalIdentity::provider.eq("google"))
+        .exists()
+        .await?;
 
     Ok(inertia::render(
         "settings/Profile",
@@ -138,6 +153,8 @@ pub async fn edit(session: Session, Authenticated(user): Authenticated<User>) ->
             sshKeys => ssh_keys,
             personalAccessTokens => personal_access_tokens,
             newToken => new_token,
+            googleEnabled => google_enabled,
+            googleConnected => google_connected,
         },
     ))
 }
