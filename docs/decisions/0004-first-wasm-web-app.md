@@ -26,8 +26,10 @@ advisories when introducing dependencies; changes require a reviewed pin update.
 No dependency or crate is added by this decision.
 
 The initial 49.0.3 pins above record the original decision. The current worker
-uses Wasmtime, WASI and WASI-HTTP **49.0.7** under
-[#473](https://github.com/devoption/devoption/issues/473), preserving the earlier
+uses Wasmtime, WASI and WASI-HTTP **51.0.1** under
+[#482](https://github.com/devoption/devoption/issues/482), following the
+[#473](https://github.com/devoption/devoption/issues/473) update to 49.0.7
+that preserved the earlier
 [#345](https://github.com/devoption/devoption/issues/345) upstream
 [WASI-HTTP content-length fix](https://github.com/bytecodealliance/wasmtime/security/advisories/GHSA-r8xh-cgf7-392j).
 The P2 features and WASI 0.2.4 app contract are unchanged. Earlier acceptance

@@ -70,7 +70,7 @@ class DeploymentTests(unittest.TestCase):
         original = {p.name: (p.stat().st_ino, p.stat().st_mode, p.read_bytes()) for p in old.iterdir()}
         current = self.promote()
         self.assertNotEqual(current, old_id)
-        self.assertEqual(broker.load_release(self.config, current)['runtime'], 'wasmtime-49.0.7')
+        self.assertEqual(broker.load_release(self.config, current)['runtime'], 'wasmtime-51.0.1')
         self.assertEqual(broker.load_release(self.config, old_id), legacy)
         self.assertEqual({p.name: (p.stat().st_ino, p.stat().st_mode, p.read_bytes()) for p in old.iterdir()}, original)
 
@@ -140,7 +140,7 @@ class DeploymentTests(unittest.TestCase):
 
     def test_invalid_ids_and_interrupted_promotion_do_not_overwrite(self):
         with self.assertRaises(ValueError): broker.promote(self.config, '../bad', '0'*64, ())
-        release = broker.digest(broker.canonical({**self.receipt, 'policy':broker.POLICY,'runtime':'wasmtime-49.0.7'}))
+        release = broker.digest(broker.canonical({**self.receipt, 'policy':broker.POLICY,'runtime':'wasmtime-51.0.1'}))
         pending = self.config['state']/(release+'.pending'); pending.mkdir(mode=0o700)
         (pending/'operator-note').write_text('preserve')
         with self.assertRaises(FileExistsError): self.promote()
